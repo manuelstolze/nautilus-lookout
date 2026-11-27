@@ -8,7 +8,10 @@
 <hr/>
 
 <p align="center">
-  <img src="brand/icon.svg" alt="Nautilus lookout" height="80">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="brand/lockup-dark.svg">
+    <img src="brand/lockup.svg" alt="Nautilus lookout" height="80">
+  </picture>
 </p>
 
 The Lookout checks whether the repositories in Charts are ready for agents to work in. For each repository, it looks for the agreed files and guidance, such as a README, contribution guide, and agent instructions, and gives it a status: `ready`, `partly ready`, `not ready`, `check failed`, or `not checked`. It saves the latest report, which other modules read with `lookout show --json`.
