@@ -1,0 +1,49 @@
+# Nautilus Lookout
+
+The Lookout checks whether the repositories in Charts are ready for agents to work in.
+
+## Language
+
+**Lookout**:
+The Nautilus module, with the command `lookout`, that checks the agent readiness of the repositories that Charts lists and keeps the latest readiness report. It writes nothing to the repositories it checks.
+_Avoid_: readiness station, readiness tool
+
+**Agent readiness**:
+A status that shows whether a repository has the agreed files and guidance an agent needs to work there.
+_Avoid_: AI readiness, AI ready, repository health
+
+**Readiness check**:
+A check of one part of a repository's agent readiness, such as a non-empty `README.md`. It is either required or recommended. Unlike a prerequisite, it does not block a change.
+_Avoid_: prerequisite, requirement, rule
+
+**Required check**:
+A readiness check that decides a repository's status: `README.md`, `CONTRIBUTING.md`, and `AGENTS.md` or `CLAUDE.md`.
+_Avoid_: mandatory check
+
+**Recommended check**:
+A readiness check that counts toward the passed checks but does not change the status: a glossary, a file in `docs/adr/`, and `CONSTITUTION.md`.
+_Avoid_: optional check, bonus check
+
+**Ready**:
+The status of a repository that the Lookout read and that passes every required check.
+_Avoid_: green, healthy
+
+**Partly ready**:
+The status of a repository that the Lookout read and that passes some, but not all, required checks.
+_Avoid_: partial, yellow
+
+**Not ready**:
+The status of a repository that the Lookout read and that passes no required check.
+_Avoid_: failed, red
+
+**Check failed**:
+The status of a repository that the Lookout tried but could not read, for example because the clone failed or asked for a password. The report gives the reason.
+_Avoid_: error, broken
+
+**Not checked**:
+The status of a repository that the Lookout did not try to read, because Charts gives it neither a remote nor a usable local checkout with a default branch. The report gives the reason.
+_Avoid_: skipped, unknown
+
+**Readiness report**:
+The result of the latest `lookout check`: when it ran, the totals per status, and each repository's status, passed checks, and reason. The Lookout saves it as `readiness.json` in its own state folder, and others read it only through `lookout show --json`.
+_Avoid_: readiness result, readiness file, scan
