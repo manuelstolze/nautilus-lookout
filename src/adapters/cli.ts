@@ -136,6 +136,28 @@ function runShow(
   return 0;
 }
 
+/** Starts the readiness view; Ink loads only once the view starts. */
+async function runViewCommand(
+  args: string[],
+  dependencies: CliDependencies,
+  stdout: (text: string) => void,
+  fail: (code: ErrorCode, message: string) => number,
+): Promise<number> {
+  if (args.includes("--help") || args.includes("-h")) {
+    stdout("Usage: lookout view [--json]\n\nShows the saved readiness report in the terminal.\nUse --json to print errors as JSON.\n");
+    return 0;
+  }
+  const unknown = args.find((argument) => argument !== "--json");
+  if (unknown) return fail("usage", `unknown option: ${unknown}`);
+  if (args.length > 1) return fail("usage", "--json can only be used once");
+  const { runView } = await import("../view/app.ts");
+  return runView({
+    stateDirectory: dependencies.stateDirectory ?? defaultStateDirectory(dependencies.environment, dependencies.homeDirectory),
+    environment: dependencies.environment,
+    fail,
+  });
+}
+
 export function helpText(): string {
   return ["Usage: lookout <command> [--json]", "Commands:", ...COMMANDS.map((command) => `  ${usageLine(command)}`)].join("\n");
 }
@@ -184,6 +206,7 @@ export async function runCli(argv: string[], dependencies: CliDependencies): Pro
     });
   }
   if (command === "show") return runShow(rest, dependencies, stdout, fail);
+  if (command === "view") return runViewCommand(rest, dependencies, stdout, fail);
   if (command === "describe" || command === "--version") {
     if (rest.some((argument) => argument !== "--json")) return fail("usage", `usage: lookout ${command} [--json]`);
     if (command === "--version") {

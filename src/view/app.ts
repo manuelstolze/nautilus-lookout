@@ -1,0 +1,240 @@
+// The view's terminal session on Ink. runView keeps the state, reads the
+// keys, runs the check child, reads the saved report every 2 seconds, and
+// hands each new state to Ink, which draws it on the alternate screen. On
+// quit, a signal, or an error it stops the check child first, then unmounts
+// Ink, leaves the alternate screen, shows the cursor, and turns raw mode off.
+// The view writes no files; only the check child writes the report.
+//
+// Ink and the drawing load only after the terminal check, so a view that
+// cannot start reports it without loading them. Ported from the Bridge
+// viewer's ui/app.ts, without the watcher and the changes.
+
+import { dirname, resolve } from "node:path";
+import { emitKeypressEvents } from "node:readline";
+import { fileURLToPath } from "node:url";
+import type { Instance } from "ink";
+import { readReadiness, type ReadinessReport } from "../readiness/readiness-file.ts";
+import type { Environment } from "../readiness/types.ts";
+import { createCheckController, type CheckControllerOptions } from "./check.ts";
+import { applyRefresh, clampDetailScroll, handleKey, initialState, terminalKey, type TerminalKey, type ViewState } from "./model.ts";
+import { colorDepth, setColorDepth } from "./ui/palette.ts";
+
+const ALT_SCREEN_OFF = "\u001b[?1049l";
+const CURSOR_SHOW = "\u001b[?25h";
+const POLL_MS = 2_000;
+// The Lookout's own command, run with the same Node, for the check child.
+const LOOKOUT_BIN = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..", "bin", "lookout.js");
+
+export const NO_TERMINAL_MESSAGE = "lookout view needs an interactive terminal";
+
+export type ViewOptions = {
+  // The state folder that holds readiness.json.
+  stateDirectory: string;
+  environment: Environment;
+  // Prints an error as the command line does and returns the exit code.
+  fail: (code: "no-terminal" | "external", message: string) => number;
+  readReport?: () => ReadinessReport | undefined;
+  check?: CheckControllerOptions;
+  // Called with every state the view draws, for tests.
+  onDraw?: (state: ViewState) => void;
+};
+
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+export async function runView(options: ViewOptions): Promise<number> {
+  const input = process.stdin;
+  const output = process.stdout;
+  if (!input.isTTY || !output.isTTY || typeof input.setRawMode !== "function") {
+    return options.fail("no-terminal", NO_TERMINAL_MESSAGE);
+  }
+  const [{ render: renderInk }, { createElement: h }, { ViewApp, geometry }] = await Promise.all([
+    import("ink"),
+    import("react"),
+    import("./draw.ts"),
+  ]);
+
+  const readReport = options.readReport ?? (() => readReadiness(options.stateDirectory));
+  const check = createCheckController(options.check ?? { command: process.execPath, prefix: [LOOKOUT_BIN] });
+  // The colour depth comes from COLORTERM, TERM, and NO_COLOR (ADR 0004).
+  const depth = colorDepth(options.environment);
+  if (depth !== "none") setColorDepth(depth);
+  let viewState = applyRefresh(initialState({
+    report: undefined,
+    width: output.columns || 80,
+    height: output.rows || 24,
+    color: depth !== "none",
+  }), readReport());
+
+  return new Promise<number>((resolveResult) => {
+    let restored = false;
+    let finished = false;
+    let stopping = false;
+    let ink: Instance | undefined;
+    let drawFailed = false;
+    let interval: NodeJS.Timeout | undefined;
+
+    // Unmounting Ink leaves the alternate screen and shows the cursor. If Ink
+    // never drew or could not unmount, the view writes both itself.
+    const restore = () => {
+      if (restored) return;
+      restored = true;
+      clearInterval(interval);
+      input.off("keypress", onKeypress);
+      output.off("resize", onResize);
+      process.off("SIGINT", onSigint);
+      process.off("SIGTERM", onSigterm);
+      process.off("SIGHUP", onSighup);
+      process.off("uncaughtException", onUncaught);
+      process.off("unhandledRejection", onUncaught);
+      let screenRestored = false;
+      try {
+        if (ink) {
+          ink.unmount();
+          screenRestored = true;
+        }
+      } catch {
+        // Fall back to the escape sequences below.
+      }
+      if (!screenRestored) {
+        try {
+          output.write(`${ALT_SCREEN_OFF}${CURSOR_SHOW}`);
+        } catch {
+          // The terminal may be closed while the view exits.
+        }
+      }
+      try {
+        if (input.isRaw) input.setRawMode(false);
+      } catch {
+        // Keep cleanup going if the terminal has already closed.
+      }
+      input.pause();
+    };
+
+    const finish = (code: number, error?: unknown) => {
+      if (finished) return;
+      finished = true;
+      restore();
+      if (error !== undefined) process.stderr.write(`ERROR: ${errorMessage(error)}\n`);
+      resolveResult(code);
+    };
+
+    // After a drawing error the view draws no more; it stops and reports it.
+    const onDrawError = (error: unknown) => {
+      drawFailed = true;
+      void requestStop(1, error);
+    };
+
+    // Hands the current state to Ink, which writes only what changed.
+    const draw = () => {
+      // A refresh that ends after quitting must not draw on the restored terminal.
+      if (finished || drawFailed) return;
+      viewState = clampDetailScroll({ ...viewState, check: check.state() }, geometry(viewState).detailMaxScroll);
+      options.onDraw?.(viewState);
+      const app = h(ViewApp, { state: viewState, onError: onDrawError });
+      try {
+        if (ink) ink.rerender(app);
+        else {
+          ink = renderInk(app, {
+            stdout: output,
+            stdin: input,
+            exitOnCtrlC: false,
+            patchConsole: false,
+            interactive: true,
+            alternateScreen: true,
+            incrementalRendering: true,
+            // Every state is drawn: a short state such as a running check
+            // still reaches the screen.
+            maxFps: 1000,
+          });
+        }
+      } catch (error) {
+        onDrawError(error);
+      }
+    };
+
+    const requestStop = async (code: number, error?: unknown): Promise<void> => {
+      if (finished || stopping) return;
+      stopping = true;
+      clearInterval(interval);
+      let pending: Promise<void>;
+      try {
+        pending = check.stop();
+      } catch (stopError) {
+        pending = Promise.reject(stopError);
+      }
+      draw();
+      let exitCode = code;
+      try {
+        await pending;
+      } catch (stopError) {
+        if (error === undefined) {
+          error = stopError;
+          exitCode = 1;
+        }
+      }
+      finish(exitCode, error);
+    };
+
+    const refresh = () => {
+      if (finished || stopping) return;
+      try {
+        viewState = applyRefresh(viewState, readReport());
+      } catch (error) {
+        viewState = { ...viewState, check: { status: "error", reason: errorMessage(error) } };
+      }
+      draw();
+    };
+
+    // Starts the full check, or the re-check of one repository, and reads the
+    // report again once the child has exited.
+    const startCheck = (id?: string) => {
+      const completion = check.start(id);
+      draw();
+      if (completion) void completion.then(refresh);
+    };
+
+    const onKeypress = (text: string | undefined, key: TerminalKey) => {
+      if (stopping) return;
+      const pressed = terminalKey(text, key);
+      const result = handleKey(viewState, pressed, geometry(viewState));
+      viewState = result.state;
+      if (result.effect?.type === "quit") {
+        void requestStop(pressed === "ctrl-c" ? 130 : 0);
+        return;
+      }
+      if (result.effect?.type === "check") return startCheck();
+      if (result.effect?.type === "recheck") return startCheck(result.effect.id);
+      draw();
+    };
+
+    // Registered before Ink renders, so the new size reaches the state before
+    // Ink redraws for the resize.
+    const onResize = () => {
+      viewState = { ...viewState, width: output.columns || 80, height: output.rows || 24 };
+      draw();
+    };
+    const onSigint = () => { void requestStop(130); };
+    const onSigterm = () => { void requestStop(143); };
+    const onSighup = () => { void requestStop(129); };
+    const onUncaught = (error: unknown) => { void requestStop(1, error); };
+
+    try {
+      emitKeypressEvents(input);
+      input.setRawMode(true);
+      input.resume();
+      input.on("keypress", onKeypress);
+      output.on("resize", onResize);
+      process.on("SIGINT", onSigint);
+      process.on("SIGTERM", onSigterm);
+      process.on("SIGHUP", onSighup);
+      process.once("uncaughtException", onUncaught);
+      process.once("unhandledRejection", onUncaught);
+      draw();
+      interval = setInterval(refresh, POLL_MS);
+    } catch (error) {
+      void requestStop(1, error);
+    }
+  });
+}

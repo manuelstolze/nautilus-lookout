@@ -9,6 +9,7 @@ export const ERROR_CODES = {
   "unsupported-runtime": { meaning: "the Node.js runtime is not supported" },
   "unknown-repository": { meaning: "Charts lists no repository with the ID given to check" },
   "no-report": { meaning: "no readiness report is saved yet; run lookout check first" },
+  "no-terminal": { meaning: "lookout view needs an interactive terminal on stdin and stdout" },
 } as const satisfies Record<string, { meaning: string }>;
 
 export type ErrorCode = keyof typeof ERROR_CODES;
