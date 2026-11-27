@@ -120,10 +120,24 @@ describe("describe --json", () => {
     }
   });
 
-  test("--version --json reports 1.1.0", () => {
+  test("lists suggest with its <id> argument, options, output fields, and error codes", () => {
+    const description = JSON.parse(run(["describe", "--json"]).stdout) as Described;
+    const suggest = description.commands.find(({ name }) => name === "suggest");
+    assert.ok(suggest, "describe --json lists suggest");
+    assert.equal(suggest.usage, "<id> [--json]");
+    assert.ok(suggest.arguments?.id);
+    assert.deepEqual(Object.keys(suggest.options.properties), ["json"]);
+    assert.deepEqual(Object.keys(suggest.output.fields), [
+      "id", "status", "passed", "total", "checked_at", "reason", "missing",
+      "facts.guidance", "facts.scripts", "facts.languages", "facts.charts", "report_updated",
+    ]);
+    assert.deepEqual(suggest.errors, ["usage", "external", "module-version-unsupported", "unknown-repository"]);
+  });
+
+  test("--version --json reports 1.2.0, a minor increase over 1.1.0", () => {
     const result = run(["--version", "--json"]);
     assert.equal(result.status, 0, result.stderr);
-    assert.deepEqual(JSON.parse(result.stdout), { module: "lookout", version: "1.1.0" });
+    assert.deepEqual(JSON.parse(result.stdout), { module: "lookout", version: "1.2.0" });
   });
 });
 
