@@ -126,6 +126,15 @@ describe("lookout check", () => {
     });
   });
 
+  test("gives every row of a full check the report's checked_at", async () => {
+    await withCharts(twoRepositories, async (run) => {
+      const result = await run(["check", "--json"]);
+      assert.equal(result.code, 0, result.stderr);
+      const report = JSON.parse(result.stdout) as { checked_at: string; repositories: Array<{ checked_at: string }> };
+      assert.deepEqual(report.repositories.map((repository) => repository.checked_at), [report.checked_at, report.checked_at]);
+    });
+  });
+
   test("exits 1 with the reason when charts is not on PATH", async () => {
     await withCharts(undefined, async (run) => {
       const text = await run(["check"], { environment: { PATH: "" } });

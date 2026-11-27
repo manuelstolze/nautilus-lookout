@@ -99,6 +99,7 @@ export async function runReadiness(args: string[], dependencies: ReadinessDepend
   try {
     const entries = listCharts(dependencies.runner, charts);
     const reads = await readRepositories(entries, dependencies.readers);
+    const checkedAt = (dependencies.now ?? (() => new Date()))().toISOString();
     const repositories = entries.map((entry, index) => {
       const read = reads[index];
       if (!read) throw new Error(`No repository read result for ${String(entry.id)}`);
@@ -106,12 +107,13 @@ export async function runReadiness(args: string[], dependencies: ReadinessDepend
       return {
         id: entry.id as string,
         ...evaluation,
+        checked_at: checkedAt,
       };
     });
     const totals = emptyTotals();
     for (const repository of repositories) totals[totalKey(repository.status)] += 1;
     const report: ReadinessReport = {
-      checked_at: (dependencies.now ?? (() => new Date()))().toISOString(),
+      checked_at: checkedAt,
       totals,
       repositories,
     };

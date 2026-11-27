@@ -30,6 +30,8 @@ export type ReadinessRepository = {
   total: 6;
   checks: ReadinessCheck[];
   reason?: string;
+  /** When this row was checked; a full check gives every row the report's time. */
+  checked_at: string;
 };
 export type ReadinessReport = {
   checked_at: string;
@@ -54,12 +56,18 @@ function parseCheck(value: unknown): ReadinessCheck | undefined {
   return { name: value.name, kind: value.kind as CheckKind, passed: value.passed };
 }
 
-function parseRepository(value: unknown): ReadinessRepository | undefined {
+function time(value: unknown): value is string {
+  return typeof value === "string" && Number.isFinite(Date.parse(value));
+}
+
+/** One saved row; a row from a 1.0.0 report has no `checked_at` and takes the report's. */
+function parseRepository(value: unknown, reportCheckedAt: string): ReadinessRepository | undefined {
   if (!isRecord(value) || typeof value.id !== "string" || !STATUSES.includes(value.status as ReadinessStatus)) return undefined;
   if (!count(value.passed) || value.total !== READINESS_TOTAL || !Array.isArray(value.checks)) return undefined;
   const checks = value.checks.map(parseCheck);
   if (checks.some((check) => check === undefined) || checks.length !== READINESS_TOTAL) return undefined;
   if (value.reason !== undefined && typeof value.reason !== "string") return undefined;
+  if (value.checked_at !== undefined && !time(value.checked_at)) return undefined;
   return {
     id: value.id,
     status: value.status as ReadinessStatus,
@@ -67,6 +75,7 @@ function parseRepository(value: unknown): ReadinessRepository | undefined {
     total: READINESS_TOTAL,
     checks: checks as ReadinessCheck[],
     ...(typeof value.reason === "string" ? { reason: value.reason } : {}),
+    checked_at: typeof value.checked_at === "string" ? value.checked_at : reportCheckedAt,
   };
 }
 
@@ -77,14 +86,15 @@ export function readinessPath(directory: string): string {
 export function parseReadiness(text: string): ReadinessReport | undefined {
   try {
     const value: unknown = JSON.parse(text);
-    if (!isRecord(value) || typeof value.checked_at !== "string" || !Number.isFinite(Date.parse(value.checked_at))) return undefined;
+    if (!isRecord(value) || !time(value.checked_at)) return undefined;
     if (!isRecord(value.totals) || !Array.isArray(value.repositories)) return undefined;
     const totals = {} as ReadinessTotals;
     for (const key of TOTAL_KEYS) {
       if (!count(value.totals[key])) return undefined;
       totals[key] = value.totals[key];
     }
-    const repositories = value.repositories.map(parseRepository);
+    const checkedAt = value.checked_at;
+    const repositories = value.repositories.map((repository) => parseRepository(repository, checkedAt));
     if (repositories.some((repository) => repository === undefined)) return undefined;
     return { checked_at: value.checked_at, totals, repositories: repositories as ReadinessRepository[] };
   } catch {

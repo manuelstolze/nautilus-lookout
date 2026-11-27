@@ -14,7 +14,7 @@ function report(checked_at: string): ReadinessReport {
   return {
     checked_at,
     totals: { ready: 1, partly_ready: 0, not_ready: 0, check_failed: 0, not_checked: 0 },
-    repositories: [{ id: "demo", status: "ready", passed: 3, total: 6, checks }],
+    repositories: [{ id: "demo", status: "ready", passed: 3, total: 6, checks, checked_at }],
   };
 }
 
@@ -66,4 +66,35 @@ test("readiness replaces the saved report through a temporary file", async () =>
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
+});
+
+test("readiness reads a 1.0.0 report without row checked_at, filling in the report's", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "lookout-readiness-file-test-"));
+  try {
+    const current = report("2026-11-23T12:00:00.000Z");
+    const old = {
+      ...current,
+      repositories: [
+        ...current.repositories.map(({ checked_at: _, ...repository }) => repository),
+        { ...current.repositories[0], id: "other", checked_at: undefined },
+      ],
+    };
+    await writeFile(readinessPath(directory), JSON.stringify(old));
+    const saved = readReadiness(directory);
+    assert.ok(saved, "a 1.0.0 report is read");
+    assert.deepEqual(saved.repositories.map((repository) => [repository.id, repository.checked_at]), [
+      ["demo", "2026-11-23T12:00:00.000Z"],
+      ["other", "2026-11-23T12:00:00.000Z"],
+    ]);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test("readiness keeps each row's own checked_at and rejects an invalid one", () => {
+  const current = report("2026-11-23T12:00:00.000Z");
+  const mixed = { ...current, repositories: [{ ...current.repositories[0], checked_at: "2026-11-24T08:00:00.000Z" }] };
+  assert.equal(parseReadiness(JSON.stringify(mixed))?.repositories[0]?.checked_at, "2026-11-24T08:00:00.000Z");
+  const invalid = { ...current, repositories: [{ ...current.repositories[0], checked_at: "yesterday" }] };
+  assert.equal(parseReadiness(JSON.stringify(invalid)), undefined);
 });
