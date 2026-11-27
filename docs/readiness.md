@@ -33,7 +33,9 @@ A read error, such as a failed clone, gives `check failed` and the error reason.
 
 Without `--json`, the command prints one row per repository. Each row shows the repository ID, status, passed count, and one pass or fail mark for each check. It then prints totals for all five statuses. With `NO_COLOR`, it uses `yes` and `no` marks.
 
-With `--json`, the command prints only the report as JSON. The report has `checked_at`, totals, and one row per repository. Each row has its ID, status, passed count, total, checks, and, when needed, a reason. `check_failed` and `not_checked` are separate total fields.
+With `--json`, the command prints only the report as JSON. The report has `checked_at`, totals, and one row per repository. Each row has its ID, status, passed count, total, checks, when needed a reason, and its own `checked_at`. A full check gives every row the report's `checked_at`. `check_failed` and `not_checked` are separate total fields.
+
+`lookout check <id> [--json]` re-checks one repository with the same checks and reading rules. It replaces only that row and the row's `checked_at` in the saved report, updates the totals, keeps the report's `checked_at` as the time of the last full check, and prints the row. It fails with `unknown-repository` when Charts lists no repository with that ID, and with `no-report` when no report is saved yet.
 
 The command saves the latest report as `readiness.json` on this machine. It uses `$XDG_STATE_HOME/nautilus-lookout/` when `XDG_STATE_HOME` is set. Otherwise, it uses `~/.local/state/nautilus-lookout/`. It never reads or writes the Bridge's `nautilus-bridge/` folder. A completed run exits with code 0 for any repository status. If Charts is not available or its version is not supported, it prints that fact and exits with code 1.
 

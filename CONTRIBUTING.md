@@ -104,7 +104,7 @@ npm ci
 
 `bin/lookout.js` is the `lookout` command. It is plain JavaScript, so it can check the Node version before it loads the TypeScript files; the [README](./README.md#setup) shows how to link it into `~/.local/bin`.
 
-Keep production code under `src/`, the entry point in `scripts/`, and tests under `tests/`. Use `node:test` for tests. The Lookout has no runtime dependencies; add one only when the standard library is not enough, and commit `package-lock.json` with it.
+Keep production code under `src/`, the entry point in `scripts/`, and tests under `tests/`. Use `node:test` for tests. The Lookout's only runtime dependencies are Ink and React at exact versions, for `lookout view` ([ADR 0003](./docs/adr/0003-the-view-draws-with-ink-and-react-without-jsx.md)); add another only when the standard library is not enough, and commit `package-lock.json` with it.
 
 ## Versions
 

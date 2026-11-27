@@ -45,5 +45,13 @@ The status of a repository that the Lookout did not try to read, because Charts 
 _Avoid_: skipped, unknown
 
 **Readiness report**:
-The result of the latest `lookout check`: when it ran, the totals per status, and each repository's status, passed checks, and reason. The Lookout saves it as `readiness.json` in its own state folder, and others read it only through `lookout show --json`.
+The result of the latest `lookout check`: when it ran, the totals per status, and each repository's status, passed checks, reason, and the time its row was checked. A re-check replaces one row. The Lookout saves it as `readiness.json` in its own state folder, and others read it only through `lookout show --json`.
 _Avoid_: readiness result, readiness file, scan
+
+**Re-check**:
+A check of one repository with `lookout check <id>`, or `c` in the readiness view, that replaces only that repository's row and its time in the saved readiness report. The report's own time stays the time of the last full check. It needs a saved report.
+_Avoid_: single check, refresh, partial check
+
+**Readiness view**:
+The terminal screen of `lookout view`: an overview of the saved readiness report, a list of its repositories, and the selected repository's detail with fix hints. It reads the report every 2 seconds, starts a full check or a re-check as a child, and writes no files itself.
+_Avoid_: dashboard, readiness screen, TUI

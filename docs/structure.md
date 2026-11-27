@@ -8,9 +8,9 @@ This document describes how nautilus-lookout is laid out and what its commands d
 bin/lookout.js          the `lookout` command: checks the Node version, then loads scripts/lookout.ts
 scripts/lookout.ts      the composition root: reads package.json, wires the process runner, environment, and home folder
 scripts/tag-version.mjs tags main with v<version> from package.json; run by .github/workflows/tag-version.yml
-src/adapters/cli.ts     the command line: the command table, dispatch, show, describe, and --version
+src/adapters/cli.ts     the command line: the command table, dispatch, show, view, describe, and --version
 src/readiness/          the readiness check, copied from the Bridge
-  readiness.ts          `check`: finds and version-checks Charts, reads, checks, saves, and prints the report
+  readiness.ts          `check` and `check <id>`: finds and version-checks Charts, reads, checks, saves, and prints the report or the row
   checks.ts             the six readiness checks and the status rules
   readers.ts            temporary shallow clones and local default-branch refs (ADR 0002)
   readiness-file.ts     the report's form, and reading and writing readiness.json
@@ -19,7 +19,13 @@ src/readiness/          the readiness check, copied from the Bridge
   versions.ts           the supported Charts range, ^3.0, and the version check
   state.ts              the state folder, nautilus-lookout/
   errors.ts             the error codes; every error exits with code 1
-tests/                  node:test tests; tests/readiness/ holds the tests carried over from the Bridge
+src/view/               `lookout view`, ported from the Bridge viewer's readiness screen
+  app.ts                the terminal session: the terminal check, the 2-second poll, the keys, the check child, and the shutdown
+  model.ts              the pure state: rows, labels, fix hints, filters, selection, row age, layout choice, and keys
+  draw.ts               the screen's surfaces and status bar, and the Ink elements that draw them
+  check.ts              runs `lookout check [<id>] --json` as one child at a time
+  ui/                   the palette (ADR 0004), text helpers, and the styled parts drawn with Ink (ADR 0003)
+tests/                  node:test tests; tests/readiness/ and tests/view/ hold the tests carried over from the Bridge
 docs/adr/               architecture decision records
 brand/                  the shared Nautilus brand and the Lookout icon
 .agents/skills/         the shared engineering skills; .claude/skills/ links to them
@@ -29,7 +35,7 @@ brand/                  the shared Nautilus brand and the Lookout icon
 
 Every command takes `--json`, which may stand anywhere. Errors go to standard error as text, or to standard output as `{"error": {"code", "message", "details"}}` with `--json`, and exit with code 1. `lookout describe --json` lists every command, option, output field, and error code.
 
-### `lookout check [--json]`
+### `lookout check [<id>] [--json]`
 
 Reads every repository that Charts lists, across all catalogs, and runs the six readiness checks. A repository with a remote is read through a temporary shallow clone of its default branch; one without a remote through the default-branch ref of its usable local checkout; one with neither is `not checked`.
 
@@ -55,14 +61,56 @@ Totals: ready 1, partly ready 0, not ready 0, check failed 0, not checked 0
 When `NO_COLOR` is set, even to an empty value, the marks are `yes` and `no`. With `--json`, `check` prints only the report:
 
 ```json
-{"checked_at": "2026-11-28T12:00:00.000Z", "totals": {"ready": 1, "partly_ready": 0, "not_ready": 0, "check_failed": 0, "not_checked": 0}, "repositories": [{"id": "alpha", "status": "ready", "passed": 3, "total": 6, "checks": [{"name": "README.md", "kind": "required", "passed": true}]}]}
+{"checked_at": "2026-11-28T12:00:00.000Z", "totals": {"ready": 1, "partly_ready": 0, "not_ready": 0, "check_failed": 0, "not_checked": 0}, "repositories": [{"id": "alpha", "status": "ready", "passed": 3, "total": 6, "checks": [{"name": "README.md", "kind": "required", "passed": true}], "checked_at": "2026-11-28T12:00:00.000Z"}]}
 ```
 
-The `checks` list always holds all six checks; the example shortens it. `check` saves the report as `readiness.json` in `$XDG_STATE_HOME/nautilus-lookout/`, or in `~/.local/state/nautilus-lookout/` when `XDG_STATE_HOME` is not set, and replaces the previous report. When Charts is missing or its version is outside `^3.0`, `check` prints the reason and exits with code 1. A completed check exits with code 0 for any repository status.
+The `checks` list always holds all six checks; the example shortens it. Every row has its own `checked_at`; a full check gives every row the report's `checked_at`. A report saved by Lookout 1.0.0 has no row `checked_at`, and the Lookout reads its rows with the report's. `check` saves the report as `readiness.json` in `$XDG_STATE_HOME/nautilus-lookout/`, or in `~/.local/state/nautilus-lookout/` when `XDG_STATE_HOME` is not set, and replaces the previous report. When Charts is missing or its version is outside `^3.0`, `check` prints the reason and exits with code 1. A completed check exits with code 0 for any repository status.
+
+With `<id>`, `check` re-checks only that repository, with the same checks and reading rules. It reads the saved report, replaces that repository's row with a new `checked_at`, recomputes the totals, and saves the report the same way; the other rows and the report's `checked_at`, the time of the last full check, stay as they were. A repository that Charts lists but the report lacks is added at the end. It prints the heading and that row as text, or with `--json` only the row object. When Charts lists no repository with the ID, it exits with code 1 and `unknown-repository`. When no report is saved yet, it exits with code 1 and `no-report`, with the hint ``No readiness report yet; run `lookout check` first.``, and writes no file.
 
 ### `lookout show [--json]`
 
 Prints the saved report without checking, in the same text or JSON form as `check`. With no saved report, it prints ``No readiness report yet; run `lookout check`.``, or `{"report":null}` with `--json`, and exits with code 0. Other modules read the report only through `lookout show --json`.
+
+### `lookout view [--json]`
+
+Shows the saved report in the terminal, with the look and behaviour of the Bridge viewer's readiness screen. It needs an interactive terminal on standard input and output; without one, it prints `lookout view needs an interactive terminal`, or the `no-terminal` error with `--json`, and exits with code 1. It loads Ink only after that check.
+
+The first row is the title, `Lookout · agent readiness`, and the last row is the status bar. From 100 columns, the screen shows the overview across the full width, and below it the repository list on the left and the selected repository's detail on the right. The left column is a third of the width and at least 44 columns. Below 100 columns, it shows the overview and the list, and `Enter` opens the selected repository's detail as a full screen.
+
+The overview always covers the whole report. It shows, from top to bottom:
+
+- while a check runs, `Checking agent readiness…`, followed by `showing the last result.` when a report is saved; after a failed check, `Readiness check failed:` and the child's last error line;
+- a pill per status with its count, in the order `ready`, `partly ready`, `not ready`, `check failed`, and `not checked`; a status that the filter shows is marked with `✓`;
+- `checked <age> ago · <checked_at>`, with the age as `<1m`, minutes, hours, or days;
+- a stacked bar of the checked repositories: `ready` in the success colour, `partly ready` in warning, and `not ready` in danger;
+- `Required:` and `Recommended:` lines that name each check with a short label and how many checked repositories pass it, such as `README 20/20`.
+
+On a short screen, the overview drops its `Required:` and `Recommended:` lines first, so the list keeps at least eight rows. Without a saved report, the overview says that no result is stored and names `s`, and the list and detail are empty.
+
+The list heading reads `Repositories (<total>)`, or `Repositories (<shown> of <total>)` while a filter is active, followed by the text filter. The list has two sections. `Checked` holds the checked repositories, sorted `not ready`, `partly ready`, then `ready`, and by ID within a status. `Not checked or failed` holds `check failed` and then `not checked` repositories. Each row starts with a status icon: `●` ready, `◐` partly ready, `○` not ready, `⚠` check failed, and `–` not checked. A checked repository's row then shows its ID and the three required marks, a gap, and the three recommended marks, such as `●●● ○○○`. An ID that does not fit is shortened with `…`, and the list scrolls to keep the selected row in view.
+
+For a checked repository, the detail shows its status pill, its own age when it was re-checked after the report, `Required <passed>/3 · Recommended <passed>/3`, and its checks with `✓` or `✗`. Under each failed check, an indented, dim fix hint says what to add, such as `Add a non-empty README.md at the repository root.`. For a `check failed` or `not checked` repository, the detail shows the status pill and the report's reason.
+
+The status bar shows `checking…` while a check runs, the keys, and a pill per active filter, such as `[status: not ready]` and `[id: look]`.
+
+| Keys | Where | Action |
+| --- | --- | --- |
+| `↑`/`↓`, `k`/`j`, `PgUp`/`PgDn`, `g`, `G` | List | Move the selection, across both sections |
+| `Enter` | List, below 100 columns | Open the selected repository's detail as a full screen |
+| `↑`/`↓`, `k`/`j`, `PgUp`/`PgDn`, `g`, `G` | Full-screen detail | Scroll the detail |
+| `Esc`, `q` | Full-screen detail | Return to the list with the same selection |
+| `1` to `5` | List | Toggle showing `ready`, `partly ready`, `not ready`, `check failed`, or `not checked` |
+| `0` | List | Clear the status filter |
+| `/` | List | Type a text filter: a case-insensitive part of the repository ID; `Enter` keeps it, `Esc` clears it |
+| `s` | List, detail | Start `lookout check --json` as a child |
+| `c` | List, detail | Re-check the selected repository with `lookout check <id> --json` as a child |
+| `Esc` | List | Clear the text filter, then the status filter, then quit |
+| `q`, Ctrl-C | List | Quit |
+
+The selection keeps its repository ID across refreshes, new reports, and filters; when the ID is gone, the first shown row is selected. Only one check runs at a time: `s` and `c` do nothing while one runs. When the child ends, the view reads the saved report again. The view reads the saved report every 2 seconds. On `q`, Ctrl-C, SIGTERM, or SIGHUP, it sends SIGTERM to a running check child, waits for it to stop, and restores the terminal: it leaves the alternate screen, shows the cursor, and turns raw mode off. The view itself writes no files; only the check child writes the report.
+
+The view uses its own fixed palette based on gruvbox dark ([ADR 0004](adr/0004-the-view-uses-its-own-palette.md)). It writes 24-bit colours when `COLORTERM` is `truecolor` or `24bit`, the 256 colours when `TERM` contains `256color`, and the 16 ANSI colours otherwise. With `NO_COLOR`, pills show their label in brackets, such as `[ready 9]`; the selected row starts with `>`; the stacked bar uses `█`, `▓`, and `░`; and the view writes no escape sequences for colours or styles.
 
 ### `lookout describe [--json]`
 
@@ -78,4 +126,5 @@ Prints `lookout <version>`, or `{"module": "lookout", "version": "<version>"}` w
 | --- | --- |
 | `NAUTILUS_CHARTS` | Runs `bin/charts.js` from this Charts checkout with Node instead of `charts` on `PATH`. |
 | `XDG_STATE_HOME` | The base of the state folder; the default is `~/.local/state`. |
-| `NO_COLOR` | Prints `yes` and `no` instead of `✓` and `✗`. |
+| `NO_COLOR` | Prints `yes` and `no` instead of `✓` and `✗`, and turns off the colours and styles of `lookout view`. |
+| `COLORTERM`, `TERM` | The colour depth of `lookout view`: 24-bit, 256, or 16 colours. |
