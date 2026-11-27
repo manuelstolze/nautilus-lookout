@@ -1,4 +1,4 @@
-import { ERROR_EXIT_CODE, errorOutput, lookoutError } from "../readiness/errors.ts";
+import { ERROR_CODES, ERROR_EXIT_CODE, errorOutput, lookoutError } from "../readiness/errors.ts";
 import type { ErrorCode } from "../readiness/errors.ts";
 import type { ReaderDependencies } from "../readiness/readers.ts";
 import { readReadiness } from "../readiness/readiness-file.ts";
@@ -51,7 +51,66 @@ export const COMMANDS: CommandSpec[] = [
     output: { type: "object", fields: { ...REPORT_FIELDS, report: "null when no report has been saved" } },
     errors: ["usage"],
   },
+  {
+    name: "describe",
+    usage: "[--json]",
+    summary: "Describes the module, its error codes, and its commands; use --json.",
+    options: optionsSchema({ json: JSON_OPTION }),
+    output: {
+      type: "object",
+      fields: {
+        module: "the module name",
+        version: "the module version",
+        errors: "every error code with its exit code and meaning",
+        commands: "every command with its usage, summary, options, output fields, and error codes",
+      },
+    },
+    errors: ["usage"],
+  },
+  {
+    name: "--version",
+    usage: "[--json]",
+    summary: "Prints the module name and version.",
+    options: optionsSchema({ json: JSON_OPTION }),
+    output: { type: "object", fields: { module: "the module name, lookout", version: "the module version" } },
+    errors: ["usage"],
+  },
 ];
+
+export type Description = ModuleInfo & {
+  errors: Array<{ code: ErrorCode; exit_code: number; meaning: string }>;
+  commands: CommandSpec[];
+};
+
+/** What `describe --json` prints: the module, its error codes, and its commands from the command table. */
+export function describeModule(info: ModuleInfo): Description {
+  return {
+    module: info.module,
+    version: info.version,
+    errors: (Object.keys(ERROR_CODES) as ErrorCode[]).map((code) => ({
+      code,
+      exit_code: ERROR_EXIT_CODE,
+      meaning: ERROR_CODES[code].meaning,
+    })),
+    commands: COMMANDS,
+  };
+}
+
+function describeText(description: Description): string {
+  const lines = [`${description.module} ${description.version}`, "Commands:"];
+  for (const command of description.commands) lines.push(`  ${usageLine(command)}`, `      ${command.summary}`);
+  lines.push("Error codes:");
+  for (const error of description.errors) lines.push(`  ${error.code} (exit ${error.exit_code}): ${error.meaning}`);
+  return `${lines.join("\n")}\n`;
+}
+
+function usageLine({ name, usage }: { name: string; usage: string }): string {
+  return usage === "" ? name : `${name} ${usage}`;
+}
+
+function printJson(value: unknown): string {
+  return `${JSON.stringify(value, null, 2)}\n`;
+}
 
 export const NO_REPORT_HINT = "No readiness report yet; run `lookout check`.";
 
@@ -78,8 +137,7 @@ function runShow(
 }
 
 export function helpText(): string {
-  const lines = COMMANDS.map(({ name, usage }) => `  ${usage === "" ? name : `${name} ${usage}`}`);
-  return ["Usage: lookout <command> [--json]", "       lookout --version [--json]", "Commands:", ...lines].join("\n");
+  return ["Usage: lookout <command> [--json]", "Commands:", ...COMMANDS.map((command) => `  ${usageLine(command)}`)].join("\n");
 }
 
 export type CliDependencies = {
@@ -126,5 +184,16 @@ export async function runCli(argv: string[], dependencies: CliDependencies): Pro
     });
   }
   if (command === "show") return runShow(rest, dependencies, stdout, fail);
+  if (command === "describe" || command === "--version") {
+    if (rest.some((argument) => argument !== "--json")) return fail("usage", `usage: lookout ${command} [--json]`);
+    if (command === "--version") {
+      const { module, version } = dependencies.info;
+      stdout(json ? printJson({ module, version }) : `${module} ${version}\n`);
+    } else {
+      const description = describeModule(dependencies.info);
+      stdout(json ? printJson(description) : describeText(description));
+    }
+    return 0;
+  }
   return fail("usage", `usage: lookout <${COMMANDS.map(({ name }) => name).join("|")}> [--json]`);
 }

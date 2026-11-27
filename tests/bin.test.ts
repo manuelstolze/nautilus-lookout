@@ -89,3 +89,22 @@ describe("lookout check through bin/lookout.js", () => {
     }
   });
 });
+
+describe("lookout --version through bin/lookout.js", () => {
+  test("prints the module name and the package version, as JSON with --json", async () => {
+    const { version } = JSON.parse(await readFile(join(PROJECT_ROOT, "package.json"), "utf8")) as { version: string };
+    const json = spawnSync(process.execPath, [BIN, "--version", "--json"], { encoding: "utf8" });
+    assert.equal(json.status, 0, json.stderr);
+    assert.deepEqual(JSON.parse(json.stdout), { module: "lookout", version });
+    assert.equal(version, "1.0.0");
+    const text = spawnSync(process.execPath, [BIN, "--version"], { encoding: "utf8" });
+    assert.equal(text.status, 0, text.stderr);
+    assert.equal(text.stdout, `lookout ${version}\n`);
+  });
+
+  test("runs describe --json through the bin entry", () => {
+    const result = spawnSync(process.execPath, [BIN, "describe", "--json"], { encoding: "utf8" });
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(JSON.parse(result.stdout).module, "lookout");
+  });
+});
