@@ -1,7 +1,9 @@
 import { ERROR_EXIT_CODE, errorOutput, lookoutError } from "../readiness/errors.ts";
 import type { ErrorCode } from "../readiness/errors.ts";
 import type { ReaderDependencies } from "../readiness/readers.ts";
-import { runReadiness } from "../readiness/readiness.ts";
+import { readReadiness } from "../readiness/readiness-file.ts";
+import { runReadiness, table } from "../readiness/readiness.ts";
+import { stateDirectory as defaultStateDirectory } from "../readiness/state.ts";
 import type { Environment, Runner } from "../readiness/types.ts";
 
 /** The module's name and version, which the composition root reads from `package.json`. */
@@ -41,7 +43,39 @@ export const COMMANDS: CommandSpec[] = [
     output: { type: "object", fields: REPORT_FIELDS },
     errors: ["usage", "external", "module-version-unsupported"],
   },
+  {
+    name: "show",
+    usage: "[--json]",
+    summary: "Prints the saved report without checking; with no saved report, a hint or {\"report\": null}.",
+    options: optionsSchema({ json: JSON_OPTION }),
+    output: { type: "object", fields: { ...REPORT_FIELDS, report: "null when no report has been saved" } },
+    errors: ["usage"],
+  },
 ];
+
+export const NO_REPORT_HINT = "No readiness report yet; run `lookout check`.";
+
+/** Prints the saved report as `check` prints it, or the empty-report form. Always exits 0. */
+function runShow(
+  args: string[],
+  dependencies: CliDependencies,
+  stdout: (text: string) => void,
+  fail: (code: ErrorCode, message: string) => number,
+): number {
+  if (args.includes("--help") || args.includes("-h")) {
+    stdout("Usage: lookout show [--json]\n\nPrints the saved readiness report without checking.\nUse --json to print the report as JSON.\n");
+    return 0;
+  }
+  const unknown = args.find((argument) => argument !== "--json");
+  if (unknown) return fail("usage", `unknown option: ${unknown}`);
+  if (args.length > 1) return fail("usage", "--json can only be used once");
+  const json = args.includes("--json");
+  const directory = dependencies.stateDirectory ?? defaultStateDirectory(dependencies.environment, dependencies.homeDirectory);
+  const report = readReadiness(directory);
+  if (report === undefined) stdout(json ? `${JSON.stringify({ report: null })}\n` : `${NO_REPORT_HINT}\n`);
+  else stdout(json ? `${JSON.stringify(report)}\n` : table(report, dependencies.environment.NO_COLOR !== undefined));
+  return 0;
+}
 
 export function helpText(): string {
   const lines = COMMANDS.map(({ name, usage }) => `  ${usage === "" ? name : `${name} ${usage}`}`);
@@ -68,6 +102,12 @@ export async function runCli(argv: string[], dependencies: CliDependencies): Pro
   const commandIndex = argv.findIndex((argument) => argument !== "--json");
   const command = commandIndex < 0 ? undefined : argv[commandIndex];
   const rest = argv.filter((_, index) => index !== commandIndex);
+  const fail = (code: ErrorCode, message: string): number => {
+    const error = lookoutError(code, message);
+    if (json) stdout(`${JSON.stringify(errorOutput(error))}\n`);
+    else stderr(`${error.message}\n`);
+    return ERROR_EXIT_CODE;
+  };
 
   if (command === undefined || command === "--help" || command === "-h") {
     stdout(`${helpText()}\n`);
@@ -85,8 +125,6 @@ export async function runCli(argv: string[], dependencies: CliDependencies): Pro
       stderr,
     });
   }
-  const error = lookoutError("usage", `usage: lookout <${COMMANDS.map(({ name }) => name).join("|")}> [--json]`);
-  if (json) stdout(`${JSON.stringify(errorOutput(error))}\n`);
-  else stderr(`${error.message}\n`);
-  return ERROR_EXIT_CODE;
+  if (command === "show") return runShow(rest, dependencies, stdout, fail);
+  return fail("usage", `usage: lookout <${COMMANDS.map(({ name }) => name).join("|")}> [--json]`);
 }
