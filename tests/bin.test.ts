@@ -96,7 +96,7 @@ describe("lookout --version through bin/lookout.js", () => {
     const json = spawnSync(process.execPath, [BIN, "--version", "--json"], { encoding: "utf8" });
     assert.equal(json.status, 0, json.stderr);
     assert.deepEqual(JSON.parse(json.stdout), { module: "lookout", version });
-    assert.equal(version, "1.0.0");
+    assert.equal(version, "1.1.0");
     const text = spawnSync(process.execPath, [BIN, "--version"], { encoding: "utf8" });
     assert.equal(text.status, 0, text.stderr);
     assert.equal(text.stdout, `lookout ${version}\n`);

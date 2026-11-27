@@ -17,6 +17,8 @@ export type CommandSpec = {
   usage: string;
   summary: string;
   options: JsonSchema;
+  /** The positional arguments, such as `check`'s `<id>`, with their meaning. */
+  arguments?: Record<string, string>;
   output: { type: "object"; fields: Record<string, string> };
   errors: ErrorCode[];
 };
@@ -28,20 +30,27 @@ function optionsSchema(properties: Record<string, JsonSchema> = {}): JsonSchema 
 }
 
 const REPORT_FIELDS = {
-  checked_at: "when the check ran, as an ISO 8601 time",
+  checked_at: "when the last full check ran, as an ISO 8601 time",
   totals: "the number of repositories per status: ready, partly_ready, not_ready, check_failed, not_checked",
-  repositories: "per repository: id, status, passed, total, checks (name, kind, passed), and a reason when not read",
+  repositories: "per repository: id, status, passed, total, checks (name, kind, passed), a reason when not read, and checked_at",
+  "repositories[].checked_at": "when the row was checked, as an ISO 8601 time; a full check gives every row the report's checked_at",
 };
 
 /** Every command, in help order. */
 export const COMMANDS: CommandSpec[] = [
   {
     name: "check",
-    usage: "[--json]",
-    summary: "Checks the agent readiness of every repository in Charts and saves the report.",
+    usage: "[<id>] [--json]",
+    summary: "Checks the agent readiness of every repository in Charts and saves the report; with <id>, re-checks that repository and replaces only its row.",
     options: optionsSchema({ json: JSON_OPTION }),
-    output: { type: "object", fields: REPORT_FIELDS },
-    errors: ["usage", "external", "module-version-unsupported"],
+    arguments: {
+      id: "optional; a repository ID from Charts: checks only that repository, replaces its row and the row's checked_at in the saved report, and prints the row",
+    },
+    output: {
+      type: "object",
+      fields: { ...REPORT_FIELDS, row: "with <id>, only the row object, with the same fields as a repositories entry" },
+    },
+    errors: ["usage", "external", "module-version-unsupported", "unknown-repository", "no-report"],
   },
   {
     name: "show",
@@ -50,6 +59,17 @@ export const COMMANDS: CommandSpec[] = [
     options: optionsSchema({ json: JSON_OPTION }),
     output: { type: "object", fields: { ...REPORT_FIELDS, report: "null when no report has been saved" } },
     errors: ["usage"],
+  },
+  {
+    name: "view",
+    usage: "[--json]",
+    summary: "Shows the saved report in the terminal; s checks every repository, c re-checks the selected one.",
+    options: optionsSchema({ json: { type: "boolean", description: "print errors as JSON" } }),
+    output: {
+      type: "object",
+      fields: { error: "the view prints nothing on standard output; with --json, an error as code, message, and details" },
+    },
+    errors: ["usage", "no-terminal"],
   },
   {
     name: "describe",
