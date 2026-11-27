@@ -34,12 +34,15 @@ The Lookout needs Charts for the list of repositories and reaches it only throug
 
 `lookout view` is the Lookout's own terminal view of the saved report, with the look of the Bridge viewer's readiness screen. It shows the totals, a list of repositories with their marks, and the selected repository's checks with fix hints. Press `1` to `5` to show only some statuses, `/` to filter by ID, `s` to check every repository, and `c` to re-check the selected one. [docs/structure.md](docs/structure.md#lookout-view---json) describes the screen and its keys.
 
+`lookout suggest <id>` helps fix one repository. It reads the repository's default branch fresh, replaces its row in the saved report, and prints every failed check, required ones first, with the missing path and its fix hint. Beside them, it prints facts that help draft the fix: the guidance files the repository already has, its script, Makefile target, and justfile recipe names, its top five languages, and its description, system, tags, and dependencies from Charts. It writes nothing to the repository and runs none of its files; with `--json`, the Bridge can use the result to draft a change. Without a saved report, it still prints the suggestions and notes that no report was updated.
+
 ## Commands
 
 | Command | Does |
 | --- | --- |
 | `lookout check [--json]` | Checks every repository in Charts, prints the report, and saves it |
 | `lookout check <id> [--json]` | Re-checks one repository and replaces only its row in the saved report |
+| `lookout suggest <id> [--json]` | Re-checks one repository, updates its row, and prints each failed check with its fix hint and the repository's facts |
 | `lookout show [--json]` | Prints the saved report without checking |
 | `lookout view` | Shows the saved report in the terminal, with filters, a full check on `s`, and a re-check on `c` |
 | `lookout describe --json` | Lists every command, option, output field, and error code |
