@@ -4,6 +4,7 @@ import type { ReaderDependencies } from "../readiness/readers.ts";
 import { readReadiness } from "../readiness/readiness-file.ts";
 import { runReadiness, table } from "../readiness/readiness.ts";
 import { stateDirectory as defaultStateDirectory } from "../readiness/state.ts";
+import { runSuggest } from "../readiness/suggest.ts";
 import type { Environment, Runner } from "../readiness/types.ts";
 
 /** The module's name and version, which the composition root reads from `package.json`. */
@@ -51,6 +52,33 @@ export const COMMANDS: CommandSpec[] = [
       fields: { ...REPORT_FIELDS, row: "with <id>, only the row object, with the same fields as a repositories entry" },
     },
     errors: ["usage", "external", "module-version-unsupported", "unknown-repository", "no-report"],
+  },
+  {
+    name: "suggest",
+    usage: "<id> [--json]",
+    summary: "Re-checks one repository, updates its row in the saved report, and prints every failed check with its fix hint and the repository's facts.",
+    options: optionsSchema({ json: JSON_OPTION }),
+    arguments: {
+      id: "required; a repository ID from Charts: reads its default branch fresh, replaces its row and checked_at in the saved report when one is saved, and prints the suggestion",
+    },
+    output: {
+      type: "object",
+      fields: {
+        id: "the repository ID",
+        status: "the readiness status: ready, partly ready, not ready, check failed, or not checked",
+        passed: "how many of the six checks pass",
+        total: "the number of checks, 6",
+        checked_at: "when the repository was read, as an ISO 8601 time",
+        reason: "only when the repository could not be read: why; missing and facts are then left out",
+        missing: "every failed check, required ones first: check, kind (required or recommended), path, and hint; empty when all pass",
+        "facts.guidance": "files: the root guidance files that exist and are not empty; adr_files: the number of files in docs/adr/; docs: the Markdown files directly under docs/",
+        "facts.scripts": "the script names from package.json, the target names from Makefile, and the recipe names from justfile, keyed by file; a missing source is left out",
+        "facts.languages": "top: the top five languages by file count, as language and files, without node_modules/, vendor/, dist/, build/, .git/, or files without an extension; partial: true when the tree was cut at 100,000 paths",
+        "facts.charts": "description, system, tags, and depends-on from charts show",
+        report_updated: "true when the saved report's row was replaced; false when no report is saved, which also prints a note",
+      },
+    },
+    errors: ["usage", "external", "module-version-unsupported", "unknown-repository"],
   },
   {
     name: "show",
@@ -215,6 +243,18 @@ export async function runCli(argv: string[], dependencies: CliDependencies): Pro
   }
   if (command === "check") {
     return runReadiness(rest, {
+      runner: dependencies.runner,
+      environment: dependencies.environment,
+      homeDirectory: dependencies.homeDirectory,
+      stateDirectory: dependencies.stateDirectory,
+      readers: dependencies.readers,
+      now: dependencies.now,
+      stdout,
+      stderr,
+    });
+  }
+  if (command === "suggest") {
+    return runSuggest(rest, {
       runner: dependencies.runner,
       environment: dependencies.environment,
       homeDirectory: dependencies.homeDirectory,
