@@ -12,7 +12,9 @@ import {
   type ReadinessStatus,
 } from "../readiness/readiness-file.ts";
 
-type CheckName = (typeof READINESS_CHECK_NAMES)[number];
+// The fix hints live in one table that `lookout suggest` shares.
+export { FIX_HINTS, fixHint } from "../readiness/hints.ts";
+import type { CheckName } from "../readiness/hints.ts";
 
 // The short label of each check, for the overview's pass counts.
 export const CHECK_LABELS: Readonly<Record<CheckName, string>> = {
@@ -24,16 +26,6 @@ export const CHECK_LABELS: Readonly<Record<CheckName, string>> = {
   "CONSTITUTION.md": "CONSTITUTION",
 };
 
-// What to do when a check fails, one line each.
-export const FIX_HINTS: Readonly<Record<CheckName, string>> = {
-  "README.md": "Add a non-empty README.md at the repository root.",
-  "CONTRIBUTING.md": "Add a non-empty CONTRIBUTING.md at the repository root.",
-  "AGENTS.md or CLAUDE.md": "Add a non-empty AGENTS.md or CLAUDE.md at the repository root.",
-  "GLOSSARY.md or GLOSSARY-MAP.md": "Add a non-empty GLOSSARY.md or GLOSSARY-MAP.md at the repository root.",
-  "docs/adr/ contains a file": "Add at least one file to docs/adr/.",
-  "CONSTITUTION.md": "Add a non-empty CONSTITUTION.md at the repository root.",
-};
-
 function known(name: string): name is CheckName {
   return Object.hasOwn(CHECK_LABELS, name);
 }
@@ -41,11 +33,6 @@ function known(name: string): name is CheckName {
 // A check's short label; an unknown check keeps its name.
 export function checkLabel(name: string): string {
   return known(name) ? CHECK_LABELS[name] : name;
-}
-
-// A check's fix hint, or none for a check without one.
-export function fixHint(name: string): string | undefined {
-  return known(name) ? FIX_HINTS[name] : undefined;
 }
 
 // The statuses in the overview's pill order, which is also the order of the
