@@ -72,7 +72,7 @@ async function run(argv) {
   const fail = (error) => {
     if (argv.includes("--json")) process.stdout.write(`${JSON.stringify({ error }, null, 2)}\n`);
     else process.stderr.write(`${error.message}\n`);
-    return 4;
+    return 1;
   };
   try {
     const error = runtimeError(process.versions.node, enginesRange());
