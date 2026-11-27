@@ -78,6 +78,8 @@ describe("lookout show", () => {
       const shownJson = await run(["show", "--json"]);
       assert.equal(shownJson.code, 0, shownJson.stderr);
       assert.equal(shownJson.stdout, checkedJson.stdout);
+      const shown = JSON.parse(shownJson.stdout) as { checked_at: string; repositories: Array<{ checked_at: string }> };
+      assert.ok(shown.repositories.every((repository) => repository.checked_at === shown.checked_at));
       assert.equal(shownJson.stdout, await readFile(join(directory, "state", "nautilus-lookout", "readiness.json"), "utf8"));
       assert.deepEqual(await run(["show"]), { code: 0, stdout: checkedText.stdout, stderr: "" });
       assert.deepEqual(await run(["show"], refusingRunner, { XDG_STATE_HOME: join(directory, "state"), NO_COLOR: "" }), {

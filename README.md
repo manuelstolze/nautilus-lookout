@@ -32,12 +32,16 @@ flowchart LR
 
 The Lookout needs Charts for the list of repositories and reaches it only through the `charts` command. It reads each repository through a temporary shallow clone, or through the default-branch ref of a local checkout, and changes nothing there. Until a later Bridge change removes it, `bridge readiness` in the Bridge gives the same results.
 
+`lookout view` is the Lookout's own terminal view of the saved report, with the look of the Bridge viewer's readiness screen. It shows the totals, a list of repositories with their marks, and the selected repository's checks with fix hints. Press `1` to `5` to show only some statuses, `/` to filter by ID, `s` to check every repository, and `c` to re-check the selected one. [docs/structure.md](docs/structure.md#lookout-view---json) describes the screen and its keys.
+
 ## Commands
 
 | Command | Does |
 | --- | --- |
 | `lookout check [--json]` | Checks every repository in Charts, prints the report, and saves it |
+| `lookout check <id> [--json]` | Re-checks one repository and replaces only its row in the saved report |
 | `lookout show [--json]` | Prints the saved report without checking |
+| `lookout view` | Shows the saved report in the terminal, with filters, a full check on `s`, and a re-check on `c` |
 | `lookout describe --json` | Lists every command, option, output field, and error code |
 | `lookout --version [--json]` | Prints the module name and version |
 
@@ -45,7 +49,7 @@ The Lookout needs Charts for the list of repositories and reaches it only throug
 
 ## Setup
 
-The Lookout needs Node 26 or later, Git, and `charts` 3.x on `PATH`. From the repository root:
+The Lookout needs Node 26 or later, Git, and `charts` 3.x on `PATH`; `lookout view` needs an interactive terminal. From the repository root:
 
 ```bash
 npm ci

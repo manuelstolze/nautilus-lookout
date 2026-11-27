@@ -34,7 +34,7 @@ type Run = { code: number; stdout: string; stderr: string; state: string };
 async function withCharts(
   catalogs: Catalogs | undefined,
   body: (
-    run: (args: string[], options?: { environment?: Environment; git?: GitRunner }) => Promise<Run>,
+    run: (args: string[], options?: { environment?: Environment; git?: GitRunner; now?: string }) => Promise<Run>,
     charts: string,
   ) => Promise<void>,
   version = "3.0.0",
@@ -56,7 +56,7 @@ async function withCharts(
         homeDirectory: directory,
         stateDirectory: state,
         readers: { temporaryDirectory, git: options.git ?? readyGit },
-        now: () => new Date("2026-11-28T12:00:00.000Z"),
+        now: () => new Date(options.now ?? "2026-11-28T12:00:00.000Z"),
         stdout: (text) => { stdout += text; },
         stderr: (text) => { stderr += text; },
       };
@@ -123,6 +123,15 @@ describe("lookout check", () => {
         ["beta", "no usable local path in Charts"],
       ]);
       assert.equal(await readFile(join(result.state, "readiness.json"), "utf8"), result.stdout);
+    });
+  });
+
+  test("gives every row of a full check the report's checked_at", async () => {
+    await withCharts(twoRepositories, async (run) => {
+      const result = await run(["check", "--json"]);
+      assert.equal(result.code, 0, result.stderr);
+      const report = JSON.parse(result.stdout) as { checked_at: string; repositories: Array<{ checked_at: string }> };
+      assert.deepEqual(report.repositories.map((repository) => repository.checked_at), [report.checked_at, report.checked_at]);
     });
   });
 
@@ -237,7 +246,101 @@ describe("lookout check", () => {
     await withCharts(twoRepositories, async (run) => {
       const result = await run(["check", "--help"]);
       assert.equal(result.code, 0);
-      assert.match(result.stdout, /^Usage: lookout check \[--json\]\n/);
+      assert.match(result.stdout, /^Usage: lookout check \[<id>\] \[--json\]\n/);
+    });
+  });
+});
+
+/** A Git that reads `readyFiles` without CONTRIBUTING.md, so a ready repository becomes partly ready. */
+const partlyGit: GitRunner = async (command, args, options) => {
+  if (args[0] === "cat-file" && (args.at(-1) ?? "").endsWith(":CONTRIBUTING.md")) return { code: 0, stdout: "", stderr: "" };
+  return readyGit(command, args, options);
+};
+
+const threeRepositories: Catalogs = {
+  private: [
+    { type: "repository", id: "alpha", remote: "https://example.test/alpha.git" },
+    { type: "repository", id: "beta", remote: "https://example.test/beta.git" },
+    { type: "repository", id: "gamma", remote: "https://example.test/gamma.git" },
+  ],
+  work: [{ type: "system", id: "platform" }],
+};
+
+type SavedRow = { id: string; status: string; checked_at: string };
+type SavedReport = { checked_at: string; totals: Record<string, number>; repositories: SavedRow[] };
+
+describe("lookout check <id>", () => {
+  test("replaces only that row and its checked_at, and prints the row object with --json", async () => {
+    await withCharts(threeRepositories, async (run) => {
+      const full = await run(["check", "--json"]);
+      assert.equal(full.code, 0, full.stderr);
+      const path = join(full.state, "readiness.json");
+      const before = JSON.parse(await readFile(path, "utf8")) as SavedReport;
+
+      const one = await run(["check", "beta", "--json"], { git: partlyGit, now: "2026-11-29T08:30:00.000Z" });
+      assert.equal(one.code, 0, one.stderr);
+      const after = JSON.parse(await readFile(path, "utf8")) as SavedReport;
+      const row = JSON.parse(one.stdout) as SavedRow;
+      assert.deepEqual(row, after.repositories[1]);
+      assert.deepEqual([row.id, row.status, row.checked_at], ["beta", "partly ready", "2026-11-29T08:30:00.000Z"]);
+
+      assert.equal(after.checked_at, before.checked_at);
+      assert.deepEqual(after.repositories.map(({ id }) => id), ["alpha", "beta", "gamma"]);
+      for (const index of [0, 2]) {
+        assert.equal(JSON.stringify(after.repositories[index]), JSON.stringify(before.repositories[index]));
+      }
+      assert.deepEqual(after.totals, { ready: 2, partly_ready: 1, not_ready: 0, check_failed: 0, not_checked: 0 });
+      assert.deepEqual(await readdir(full.state), ["readiness.json"]);
+    });
+  });
+
+  test("prints the heading and the row as text", async () => {
+    await withCharts(threeRepositories, async (run) => {
+      assert.equal((await run(["check"])).code, 0);
+      const result = await run(["check", "gamma"]);
+      assert.equal(result.code, 0, result.stderr);
+      assert.equal(result.stdout, `${HEADER}\ngamma | ready | 3/6 | ✓ | ✓ | ✓ | ✗ | ✗ | ✗\n`);
+    });
+  });
+
+  test("exits 1 with unknown-repository when Charts does not list the ID as a repository", async () => {
+    await withCharts(threeRepositories, async (run) => {
+      assert.equal((await run(["check"])).code, 0);
+      const path = join((await run(["show"])).state, "readiness.json");
+      const saved = await readFile(path, "utf8");
+      for (const id of ["delta", "platform"]) {
+        const json = await run(["check", id, "--json"]);
+        assert.equal(json.code, 1);
+        assert.equal(JSON.parse(json.stdout).error.code, "unknown-repository");
+        const text = await run(["check", id]);
+        assert.equal(text.code, 1);
+        assert.match(text.stderr, new RegExp(`Charts does not list a repository with the ID ${id}`));
+      }
+      assert.equal(await readFile(path, "utf8"), saved);
+    });
+  });
+
+  test("exits 1 with no-report and the hint when no report is saved, creating no file", async () => {
+    await withCharts(threeRepositories, async (run) => {
+      const json = await run(["check", "alpha", "--json"]);
+      assert.equal(json.code, 1);
+      assert.deepEqual(JSON.parse(json.stdout).error, {
+        code: "no-report",
+        message: "No readiness report yet; run `lookout check` first.",
+        details: {},
+      });
+      const text = await run(["check", "alpha"]);
+      assert.equal(text.code, 1);
+      assert.equal(text.stderr, "No readiness report yet; run `lookout check` first.\n");
+      assert.equal(existsSync(json.state), false);
+    });
+  });
+
+  test("refuses more than one ID", async () => {
+    await withCharts(threeRepositories, async (run) => {
+      const result = await run(["check", "alpha", "beta", "--json"]);
+      assert.equal(result.code, 1);
+      assert.equal(JSON.parse(result.stdout).error.code, "usage");
     });
   });
 });

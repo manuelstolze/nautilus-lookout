@@ -8,7 +8,7 @@ import { ERROR_CODES } from "../src/readiness/errors.ts";
 const PROJECT_ROOT = resolve(import.meta.dirname, "..");
 const SCRIPT = join(PROJECT_ROOT, "scripts", "lookout.ts");
 /** Every command the Lookout accepts. Adding a command means adding it here and to the command table. */
-const DISPATCHED = ["check", "show", "describe", "--version"];
+const DISPATCHED = ["check", "show", "view", "describe", "--version"];
 
 function run(args: string[]): { status: number | null; stdout: string; stderr: string } {
   return spawnSync(process.execPath, [SCRIPT, ...args], { cwd: PROJECT_ROOT, encoding: "utf8", env: { ...process.env, PATH: "" } });
@@ -24,11 +24,18 @@ type Described = {
   module: string;
   version: string;
   errors: Array<{ code: string; exit_code: number; meaning: string }>;
-  commands: Array<{ name: string; options: { properties: Record<string, unknown> }; output: { fields: Record<string, string> }; errors: string[] }>;
+  commands: Array<{
+    name: string;
+    usage: string;
+    options: { properties: Record<string, unknown> };
+    arguments?: Record<string, string>;
+    output: { fields: Record<string, string> };
+    errors: string[];
+  }>;
 };
 
 describe("describe --json", () => {
-  test("lists check, show, describe, and --version, the same commands as the help text", () => {
+  test("lists check, show, view, describe, and --version, the same commands as the help text", () => {
     const described = run(["describe", "--json"]);
     assert.equal(described.status, 0, described.stderr);
     const description = JSON.parse(described.stdout) as Described;
@@ -48,7 +55,7 @@ describe("describe --json", () => {
 
   test("every listed command runs, and no other command does", () => {
     for (const command of DISPATCHED) {
-      const result = run(command === "check" || command === "show" ? [command, "--help"] : [command, "--json"]);
+      const result = run(["check", "show", "view"].includes(command) ? [command, "--help"] : [command, "--json"]);
       assert.equal(result.status, 0, `${command}: ${result.stderr}`);
     }
     const unknown = run(["readiness", "--json"]);
@@ -65,14 +72,14 @@ describe("describe --json", () => {
       for (const code of command.errors) assert.ok(code in ERROR_CODES, `${command.name}: ${code}`);
     }
     const check = description.commands.find(({ name }) => name === "check");
-    assert.deepEqual(check?.errors, ["usage", "external", "module-version-unsupported"]);
-    assert.deepEqual(Object.keys(check?.output.fields ?? {}), ["checked_at", "totals", "repositories"]);
+    assert.deepEqual(check?.errors, ["usage", "external", "module-version-unsupported", "unknown-repository", "no-report"]);
+    assert.deepEqual(Object.keys(check?.output.fields ?? {}), ["checked_at", "totals", "repositories", "repositories[].checked_at", "row"]);
   });
 
   test("lists every error code, for Charts missing, Charts version, and usage, each with exit code 1", () => {
     const description = JSON.parse(run(["describe", "--json"]).stdout) as Described;
     assert.deepEqual(description.errors.map(({ code }) => code), Object.keys(ERROR_CODES));
-    for (const code of ["usage", "external", "module-version-unsupported", "unsupported-runtime"]) {
+    for (const code of ["usage", "external", "module-version-unsupported", "unsupported-runtime", "unknown-repository", "no-report", "no-terminal"]) {
       assert.ok(description.errors.some((error) => error.code === code), code);
     }
     for (const error of description.errors) {
@@ -84,10 +91,55 @@ describe("describe --json", () => {
   test("prints a prose list without --json and refuses arguments", () => {
     const text = run(["describe"]);
     assert.equal(text.status, 0, text.stderr);
-    assert.match(text.stdout, /^lookout \S+\nCommands:\n  check \[--json\]\n/);
+    assert.match(text.stdout, /^lookout \S+\nCommands:\n  check \[<id>\] \[--json\]\n/);
     assert.match(text.stdout, /\nError codes:\n  usage \(exit 1\): /);
     const extra = run(["describe", "extra", "--json"]);
     assert.equal(extra.status, 1);
     assert.equal(JSON.parse(extra.stdout).error.code, "usage");
   });
+
+  test("lists view, the <id> argument of check, the row checked_at, and the 1.1.0 error codes", () => {
+    const description = JSON.parse(run(["describe", "--json"]).stdout) as Described;
+    assert.deepEqual(missingFromDescription(description), []);
+  });
+
+  test("the 1.1.0 check fails when any of those items is missing", () => {
+    const description = JSON.parse(run(["describe", "--json"]).stdout) as Described;
+    const without = (change: (copy: Described) => void): string[] => {
+      const copy = structuredClone(description);
+      change(copy);
+      return missingFromDescription(copy);
+    };
+    const check = (copy: Described) => copy.commands.find(({ name }) => name === "check")!;
+    assert.deepEqual(without((copy) => { copy.commands = copy.commands.filter(({ name }) => name !== "view"); }), ["command view"]);
+    assert.deepEqual(without((copy) => { delete check(copy).arguments; }), ["check argument id"]);
+    assert.deepEqual(without((copy) => { check(copy).usage = "[--json]"; }), ["check usage <id>"]);
+    assert.deepEqual(without((copy) => { delete check(copy).output.fields["repositories[].checked_at"]; }), ["check field repositories[].checked_at"]);
+    for (const code of ["unknown-repository", "no-report", "no-terminal"]) {
+      assert.deepEqual(without((copy) => { copy.errors = copy.errors.filter((error) => error.code !== code); }), [`error ${code}`]);
+    }
+  });
+
+  test("--version --json reports 1.1.0", () => {
+    const result = run(["--version", "--json"]);
+    assert.equal(result.status, 0, result.stderr);
+    assert.deepEqual(JSON.parse(result.stdout), { module: "lookout", version: "1.1.0" });
+  });
 });
+
+/** What 1.1.0 adds to describe --json that the description lacks. */
+function missingFromDescription(description: Described): string[] {
+  const missing: string[] = [];
+  const view = description.commands.find(({ name }) => name === "view");
+  if (!view) missing.push("command view");
+  else if (!view.errors.includes("no-terminal")) missing.push("view error no-terminal");
+  const check = description.commands.find(({ name }) => name === "check");
+  if (!check?.arguments?.id) missing.push("check argument id");
+  if (!check?.usage.includes("<id>")) missing.push("check usage <id>");
+  if (!check?.output.fields["repositories[].checked_at"]) missing.push("check field repositories[].checked_at");
+  for (const code of ["unknown-repository", "no-report"]) if (check && !check.errors.includes(code)) missing.push(`check error ${code}`);
+  for (const code of ["unknown-repository", "no-report", "no-terminal"]) {
+    if (!description.errors.some((error) => error.code === code)) missing.push(`error ${code}`);
+  }
+  return missing;
+}
