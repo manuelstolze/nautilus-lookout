@@ -1,0 +1,22 @@
+{
+  "name": "nautilus-lookout",
+  "version": "1.0.0",
+  "private": true,
+  "bin": {
+    "lookout": "bin/lookout.js"
+  },
+  "type": "module",
+  "engines": {
+    "node": ">=26"
+  },
+  "scripts": {
+    "lookout": "node scripts/lookout.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test \"tests/**/*.test.ts\"",
+    "check": "npm run typecheck && npm test && npm run -s lookout -- describe --json"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.6",
+    "typescript": "^7.0.2"
+  }
+}

@@ -1,0 +1,20 @@
+# Tags main with v<version> from package.json after each merge
+# (nautilus-bridge ADR 0017). Nobody tags by hand. There is no concurrency
+# group: it would cancel a pending run and leave its version untagged.
+name: tag-version
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+jobs:
+  tag:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-tags: true
+      - run: node scripts/tag-version.mjs
