@@ -1,0 +1,64 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="brand/nautilus/lockup-dark.svg">
+    <img src="brand/nautilus/lockup.svg" alt="Nautilus" height="120">
+  </picture>
+</p>
+
+<hr/>
+
+<p align="center">
+  <img src="brand/icon.svg" alt="Nautilus lookout" height="80">
+</p>
+
+The Lookout checks whether the repositories in Charts are ready for agents to work in. For each repository, it looks for the agreed files and guidance, such as a README, contribution guide, and agent instructions, and gives it a status: `ready`, `partly ready`, `not ready`, `check failed`, or `not checked`. It saves the latest report, which other modules read with `lookout show --json`.
+
+## Service map
+
+```mermaid
+flowchart LR
+    Lookout[nautilus-lookout]
+    Charts[(nautilus-charts)]
+    Repositories[(repositories)]
+    Readers[other modules and mods]
+
+    Lookout -->|lists repositories| Charts
+    Lookout -.->|reads, never writes| Repositories
+    Readers -.->|lookout show --json| Lookout
+```
+
+The Lookout needs Charts for the list of repositories and reaches it only through the `charts` command. It reads each repository through a temporary shallow clone, or through the default-branch ref of a local checkout, and changes nothing there. Until a later Bridge change removes it, `bridge readiness` in the Bridge gives the same results.
+
+## Commands
+
+| Command | Does |
+| --- | --- |
+| `lookout check [--json]` | Checks every repository in Charts, prints the report, and saves it |
+| `lookout show [--json]` | Prints the saved report without checking |
+| `lookout describe --json` | Lists every command, option, output field, and error code |
+| `lookout --version [--json]` | Prints the module name and version |
+
+[docs/readiness.md](docs/readiness.md) describes the checks, how repositories are read, and the report. [docs/structure.md](docs/structure.md) describes the layout and every command's output.
+
+## Setup
+
+The Lookout needs Node 26 or later, Git, and `charts` 3.x on `PATH`. From the repository root:
+
+```bash
+npm ci
+mkdir -p "$HOME/.local/bin"
+ln -sfn "$PWD/bin/lookout.js" "$HOME/.local/bin/lookout"
+lookout --version
+```
+
+Add `~/.local/bin` to `PATH` in your shell profile if it is not there yet. To use a Charts checkout instead of `charts` on `PATH`, set `NAUTILUS_CHARTS` to its path.
+
+## Documents
+
+- [CONSTITUTION.md](CONSTITUTION.md): the mandatory rules.
+- [CONTRIBUTING.md](CONTRIBUTING.md): conventions, tooling, and checks.
+- [GLOSSARY.md](GLOSSARY.md): the terms.
+- [docs/structure.md](docs/structure.md): the layout and commands.
+- [docs/readiness.md](docs/readiness.md): the checks and the report.
+- [docs/adr/](docs/adr/README.md): the architecture decisions.
+- [docs/constitution-history.md](docs/constitution-history.md): earlier versions of the constitution.
