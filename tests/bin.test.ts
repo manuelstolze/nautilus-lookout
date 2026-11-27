@@ -1,0 +1,91 @@
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { existsSync } from "node:fs";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { describe, test } from "node:test";
+import { atLeast, enginesRange, minimumNodeVersion, runtimeError } from "../bin/lookout.js";
+import { writeFakeCharts } from "./adapters/fake-charts.ts";
+
+const PROJECT_ROOT = resolve(import.meta.dirname, "..");
+const BIN = join(PROJECT_ROOT, "bin", "lookout.js");
+
+describe("Node version check", () => {
+  test("compares a lower, an equal, and a higher version", () => {
+    assert.equal(atLeast("25.9.9", "26.0.0"), false);
+    assert.equal(atLeast("26.0.0", "26.0.0"), true);
+    assert.equal(atLeast("26.0.1", "26.0.0"), true);
+    assert.equal(atLeast("27.0.0", "26.4.0"), true);
+    assert.equal(atLeast("26.3.9", "26.4.0"), false);
+    assert.equal(atLeast("100.0.0", "99.0.0"), true);
+    assert.equal(atLeast("26.1.0-nightly20261101abc", "26.0.0"), true);
+    assert.equal(atLeast("25.9.0-pre", "26.0.0"), false);
+  });
+
+  test("reads the minimum from a >= range", () => {
+    assert.equal(minimumNodeVersion(">=26"), "26.0.0");
+    assert.equal(minimumNodeVersion(">= 26.4"), "26.4.0");
+    assert.equal(minimumNodeVersion(">=26.4.1"), "26.4.1");
+    assert.throws(() => minimumNodeVersion("^26"), /engines\.node must have the form/);
+  });
+
+  test("gives unsupported-runtime with both versions only below the minimum", () => {
+    assert.deepEqual(runtimeError("25.1.0", ">=26"), {
+      code: "unsupported-runtime",
+      message: "lookout needs Node 26.0.0 or later, but this is Node 25.1.0",
+      details: { required: "26.0.0", running: "25.1.0" },
+    });
+    assert.equal(runtimeError("26.0.0", ">=26"), null);
+    assert.equal(runtimeError("26.5.0", ">=26"), null);
+  });
+
+  test("takes the minimum from engines in package.json, which this Node meets", async () => {
+    const manifest = JSON.parse(await readFile(join(PROJECT_ROOT, "package.json"), "utf8")) as { engines: { node: string } };
+    assert.equal(enginesRange(), manifest.engines.node);
+    assert.equal(minimumNodeVersion(enginesRange()), "26.0.0");
+    assert.equal(runtimeError(process.versions.node, enginesRange()), null);
+  });
+
+  test("checks the version before it loads the rest of the Lookout", async () => {
+    const source = await readFile(join(PROJECT_ROOT, "bin", "lookout.js"), "utf8");
+    const imports = [...source.matchAll(/^import .* from "([^"]+)";$/gm)].map((match) => match[1]);
+    assert.deepEqual(imports, ["node:fs", "node:path", "node:url"]);
+    assert.ok(source.indexOf("runtimeError(process.versions.node") < source.indexOf('import("../scripts/lookout.ts")'));
+  });
+});
+
+describe("lookout check through bin/lookout.js", () => {
+  test("reports every repository, saves the report under nautilus-lookout, and handles missing Charts", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "lookout-bin-test-"));
+    try {
+      await writeFakeCharts(directory, {
+        private: [{ type: "repository", id: "alpha" }, { type: "system", id: "platform" }, { type: "repository", id: "beta" }],
+        work: [{ type: "repository", id: "gamma" }],
+      });
+      const state = join(directory, "state");
+      const environment = { ...process.env, NAUTILUS_CHARTS: directory, XDG_STATE_HOME: state };
+      const result = spawnSync(process.execPath, [BIN, "check"], { encoding: "utf8", env: environment });
+
+      assert.equal(result.status, 0, result.stderr);
+      for (const id of ["alpha", "beta", "gamma"]) assert.match(result.stdout, new RegExp(`^${id} \\| not checked`, "m"));
+      assert.doesNotMatch(result.stdout, /platform/);
+      assert.match(result.stdout, /Totals: ready 0, partly ready 0, not ready 0, check failed 0, not checked 3/);
+      const stored = JSON.parse(await readFile(join(state, "nautilus-lookout", "readiness.json"), "utf8")) as {
+        repositories: Array<{ id: string }>;
+      };
+      assert.deepEqual(stored.repositories.map((repository) => repository.id), ["alpha", "beta", "gamma"]);
+      assert.equal(existsSync(join(state, "nautilus-bridge")), false);
+
+      const missing = spawnSync(process.execPath, [BIN, "check"], {
+        encoding: "utf8",
+        env: { ...process.env, NAUTILUS_CHARTS: "", PATH: "", XDG_STATE_HOME: join(directory, "missing-state") },
+      });
+      assert.equal(missing.status, 1);
+      assert.equal(missing.stdout, "");
+      assert.equal(missing.stderr, "Charts is not available at charts\n");
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
+  });
+});
