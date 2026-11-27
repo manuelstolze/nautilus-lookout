@@ -14,7 +14,7 @@ import { stateDirectory as defaultStateDirectory } from "./state.ts";
 import { checkModuleVersion, MODULE_VERSION_RANGES } from "./versions.ts";
 import type { Environment, JsonRecord, ModuleLocation, Runner } from "./types.ts";
 import { checkReadiness } from "./checks.ts";
-import { readRepositories, type ReaderDependencies } from "./readers.ts";
+import { readRepositories, readRepositoryWith, type Inspect, type ReaderDependencies } from "./readers.ts";
 
 export const READINESS_OPTIONS = ["--json", "--help", "-h"] as const;
 
@@ -92,7 +92,7 @@ export function table(report: ReadinessReport, noColor: boolean): string {
   return `${[HEADERS.join(" | "), ...rows, `Totals: ${totals}`].join("\n")}\n`;
 }
 
-type Fail = (code: string, message: string, details?: Record<string, unknown>) => number;
+export type Fail = (code: string, message: string, details?: Record<string, unknown>) => number;
 
 /**
  * `lookout check [<id>] [--json]`: checks every repository in Charts and saves the report,
@@ -133,8 +133,7 @@ export async function runReadiness(args: string[], dependencies: ReadinessDepend
       if (!lookup.listed || (lookup.entry.type !== undefined && lookup.entry.type !== "repository")) {
         return fail("unknown-repository", `Charts does not list a repository with the ID ${id}`, { id });
       }
-      const [row] = (await checkEntries([{ ...lookup.entry, id }], dependencies)).repositories;
-      if (!row) throw new Error(`No repository read result for ${id}`);
+      const { row } = await checkRepository({ ...lookup.entry, id }, dependencies);
       writeReadiness(directory, replaceRow(saved, row));
       stdout(json ? `${JSON.stringify(row)}\n` : rowTable(row, dependencies.environment.NO_COLOR !== undefined));
       return 0;
@@ -151,7 +150,7 @@ export async function runReadiness(args: string[], dependencies: ReadinessDepend
 }
 
 /** Charts, once it is found and its version is supported; otherwise the exit code of the failure. */
-async function supportedCharts(dependencies: ReadinessDependencies, fail: Fail): Promise<ModuleLocation | number> {
+export async function supportedCharts(dependencies: ReadinessDependencies, fail: Fail): Promise<ModuleLocation | number> {
   const charts = locateCharts(dependencies.environment, dependencies.homeDirectory);
   const path = charts.args[0] ?? charts.command;
   if (!charts.available) return fail("external", `Charts is not available at ${path}`, { module: "charts", path });
@@ -165,6 +164,21 @@ async function supportedCharts(dependencies: ReadinessDependencies, fail: Fail):
     });
   }
   return charts;
+}
+
+/**
+ * Reads and checks one Charts entry, the path of `check <id>` and `suggest`. When the repository was read,
+ * `inspect` sees the same default branch, so one read gives both the row and what `inspect` returns.
+ */
+export async function checkRepository<T = never>(
+  entry: JsonRecord,
+  dependencies: ReadinessDependencies,
+  inspect?: Inspect<T>,
+): Promise<{ row: ReadinessRepository; inspected?: T }> {
+  const { read, inspected } = await readRepositoryWith(entry, dependencies.readers, inspect);
+  const checkedAt = (dependencies.now ?? (() => new Date()))().toISOString();
+  const row = { id: entry.id as string, ...checkReadiness(read), checked_at: checkedAt };
+  return inspected === undefined ? { row } : { row, inspected };
 }
 
 /** Reads and checks the given Charts entries; every row carries the time the reads ended. */
@@ -186,7 +200,7 @@ async function checkEntries(
  * The saved report with `row` in place of the row of the same ID, or added at the end when the
  * report has none. The report's `checked_at` stays the time of the last full check.
  */
-function replaceRow(report: ReadinessReport, row: ReadinessRepository): ReadinessReport {
+export function replaceRow(report: ReadinessReport, row: ReadinessRepository): ReadinessReport {
   const found = report.repositories.some((repository) => repository.id === row.id);
   const repositories = found
     ? report.repositories.map((repository) => repository.id === row.id ? row : repository)

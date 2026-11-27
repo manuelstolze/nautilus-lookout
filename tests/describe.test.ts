@@ -8,7 +8,7 @@ import { ERROR_CODES } from "../src/readiness/errors.ts";
 const PROJECT_ROOT = resolve(import.meta.dirname, "..");
 const SCRIPT = join(PROJECT_ROOT, "scripts", "lookout.ts");
 /** Every command the Lookout accepts. Adding a command means adding it here and to the command table. */
-const DISPATCHED = ["check", "show", "view", "describe", "--version"];
+const DISPATCHED = ["check", "suggest", "show", "view", "describe", "--version"];
 
 function run(args: string[]): { status: number | null; stdout: string; stderr: string } {
   return spawnSync(process.execPath, [SCRIPT, ...args], { cwd: PROJECT_ROOT, encoding: "utf8", env: { ...process.env, PATH: "" } });
@@ -35,7 +35,7 @@ type Described = {
 };
 
 describe("describe --json", () => {
-  test("lists check, show, view, describe, and --version, the same commands as the help text", () => {
+  test("lists check, suggest, show, view, describe, and --version, the same commands as the help text", () => {
     const described = run(["describe", "--json"]);
     assert.equal(described.status, 0, described.stderr);
     const description = JSON.parse(described.stdout) as Described;
@@ -55,7 +55,7 @@ describe("describe --json", () => {
 
   test("every listed command runs, and no other command does", () => {
     for (const command of DISPATCHED) {
-      const result = run(["check", "show", "view"].includes(command) ? [command, "--help"] : [command, "--json"]);
+      const result = run(["check", "suggest", "show", "view"].includes(command) ? [command, "--help"] : [command, "--json"]);
       assert.equal(result.status, 0, `${command}: ${result.stderr}`);
     }
     const unknown = run(["readiness", "--json"]);
@@ -120,10 +120,24 @@ describe("describe --json", () => {
     }
   });
 
-  test("--version --json reports 1.1.0", () => {
+  test("lists suggest with its <id> argument, options, output fields, and error codes", () => {
+    const description = JSON.parse(run(["describe", "--json"]).stdout) as Described;
+    const suggest = description.commands.find(({ name }) => name === "suggest");
+    assert.ok(suggest, "describe --json lists suggest");
+    assert.equal(suggest.usage, "<id> [--json]");
+    assert.ok(suggest.arguments?.id);
+    assert.deepEqual(Object.keys(suggest.options.properties), ["json"]);
+    assert.deepEqual(Object.keys(suggest.output.fields), [
+      "id", "status", "passed", "total", "checked_at", "reason", "missing",
+      "facts.guidance", "facts.scripts", "facts.languages", "facts.charts", "report_updated",
+    ]);
+    assert.deepEqual(suggest.errors, ["usage", "external", "module-version-unsupported", "unknown-repository"]);
+  });
+
+  test("--version --json reports 1.2.0, a minor increase over 1.1.0", () => {
     const result = run(["--version", "--json"]);
     assert.equal(result.status, 0, result.stderr);
-    assert.deepEqual(JSON.parse(result.stdout), { module: "lookout", version: "1.1.0" });
+    assert.deepEqual(JSON.parse(result.stdout), { module: "lookout", version: "1.2.0" });
   });
 });
 

@@ -52,6 +52,10 @@ _Avoid_: readiness result, readiness file, scan
 A check of one repository with `lookout check <id>`, or `c` in the readiness view, that replaces only that repository's row and its time in the saved readiness report. The report's own time stays the time of the last full check. It needs a saved report.
 _Avoid_: single check, refresh, partial check
 
+**Suggestion**:
+A failed readiness check with its fix hint and the repository facts that help fix it. `lookout suggest <id>` prints one for each failed check of a repository, after a fresh read that replaces its row in the saved readiness report. It writes nothing to the repository.
+_Avoid_: fix, recommendation, skeleton
+
 **Readiness view**:
 The terminal screen of `lookout view`: an overview of the saved readiness report, a list of its repositories, and the selected repository's detail with fix hints. It reads the report every 2 seconds, starts a full check or a re-check as a child, and writes no files itself.
 _Avoid_: dashboard, readiness screen, TUI

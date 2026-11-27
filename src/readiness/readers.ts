@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { CommandResult, JsonRecord } from "./types.ts";
 import type { RepositoryContents, RepositoryReadResult } from "./checks.ts";
+import { READ_BYTE_LIMIT, repoView, type RepoView } from "./repo-view.ts";
 
 const ROOT_FILES = [
   "README.md",
@@ -103,6 +104,28 @@ async function readContents(
   return { files, adrFiles };
 }
 
+/** A view of `ref`'s whole tree that reads single files on demand, so a blob-less clone fetches only those. */
+async function gitRepoView(
+  ref: string,
+  gitArgs: (args: string[]) => string[],
+  options: GitOptions,
+  git: GitRunner,
+): Promise<RepoView> {
+  const tree = await git("git", gitArgs(["ls-tree", "-r", "-z", "--name-only", ref]), options);
+  if (tree.code !== 0) throw new Error(failureReason(tree));
+  return repoView(tree.stdout.split("\0").filter(Boolean), async (path) => {
+    const size = await git("git", gitArgs(["cat-file", "-s", `${ref}:${path}`]), options);
+    if (size.code !== 0 || Number(size.stdout.trim()) > READ_BYTE_LIMIT) return undefined;
+    const content = await git("git", gitArgs(["cat-file", "-p", `${ref}:${path}`]), options);
+    return content.code === 0 ? content.stdout : undefined;
+  });
+}
+
+/** Whether a failed clone failed because the host or Git refused `--filter=blob:none`. */
+function filterRefused(result: CommandResult): boolean {
+  return /filter|partial clone/i.test(`${result.stderr}\n${result.stdout}`);
+}
+
 function notChecked(reason: string): RepositoryReadResult {
   return { kind: "not checked", reason };
 }
@@ -111,7 +134,25 @@ function checkFailed(reason: string): RepositoryReadResult {
   return { kind: "check failed", reason };
 }
 
+/** Looks at a read repository's default branch while it can still be read, before a temporary clone is removed. */
+export type Inspect<T> = (view: RepoView) => Promise<T>;
+
+/** A read result, and what `inspect` returned when the repository was read. */
+export type InspectedRead<T> = { read: RepositoryReadResult; inspected?: T };
+
 export async function readRepository(entry: JsonRecord, dependencies: ReaderDependencies = {}): Promise<RepositoryReadResult> {
+  return (await readRepositoryWith(entry, dependencies)).read;
+}
+
+/**
+ * Reads one repository as `readRepository` does and, when it was read, passes `inspect` a view of the
+ * same default branch. A failed inspection makes the read `check failed`.
+ */
+export async function readRepositoryWith<T>(
+  entry: JsonRecord,
+  dependencies: ReaderDependencies = {},
+  inspect?: Inspect<T>,
+): Promise<InspectedRead<T>> {
   const git = dependencies.git ?? runCommand;
   const environment = gitEnvironment(dependencies.environment ?? process.env);
   const remote = typeof entry.remote === "string" && entry.remote.trim() ? entry.remote.trim() : undefined;
@@ -120,60 +161,67 @@ export async function readRepository(entry: JsonRecord, dependencies: ReaderDepe
     const deadline = Date.now() + TIMEOUT_MS;
     const boundedGit = withinDeadline(git, deadline);
     let temporaryRoot: string | undefined;
-    let result: RepositoryReadResult = checkFailed("Could not read repository");
+    let outcome: InspectedRead<T> = { read: checkFailed("Could not read repository") };
     try {
       temporaryRoot = await mkdtemp(join(dependencies.temporaryDirectory ?? tmpdir(), "lookout-readiness-"));
       const clonePath = join(temporaryRoot, "repository");
-      const args = ["clone", "--depth", "1", "--filter=blob:none", "--no-checkout", "--single-branch"];
       const defaultBranch = typeof entry["default-branch"] === "string" && entry["default-branch"].trim()
         ? entry["default-branch"].trim()
         : undefined;
-      if (defaultBranch) args.push("--branch", defaultBranch);
-      args.push(remote, clonePath);
-      const cloned = await boundedGit("git", args, { timeoutMs: TIMEOUT_MS, env: environment });
+      const cloneArgs = (filter: boolean): string[] => [
+        "clone", "--depth", "1", ...(filter ? ["--filter=blob:none"] : []), "--no-checkout", "--single-branch",
+        ...(defaultBranch ? ["--branch", defaultBranch] : []),
+        remote, clonePath,
+      ];
+      let cloned = await boundedGit("git", cloneArgs(true), { timeoutMs: TIMEOUT_MS, env: environment });
+      if (cloned.code !== 0 && filterRefused(cloned)) {
+        await rm(clonePath, { recursive: true, force: true });
+        cloned = await boundedGit("git", cloneArgs(false), { timeoutMs: TIMEOUT_MS, env: environment });
+      }
       if (cloned.code !== 0) {
-        result = checkFailed(failureReason(cloned));
+        outcome = { read: checkFailed(failureReason(cloned)) };
       } else {
-        const contents = await readContents("HEAD", (commandArgs) => commandArgs, {
-          cwd: clonePath,
-          timeoutMs: TIMEOUT_MS,
-          env: environment,
-        }, boundedGit);
-        result = { kind: "read", contents };
+        const options = { cwd: clonePath, timeoutMs: TIMEOUT_MS, env: environment };
+        const same = (commandArgs: string[]) => commandArgs;
+        const contents = await readContents("HEAD", same, options, boundedGit);
+        const inspected = inspect ? await inspect(await gitRepoView("HEAD", same, options, boundedGit)) : undefined;
+        outcome = { read: { kind: "read", contents }, ...(inspect ? { inspected } : {}) };
       }
     } catch (error) {
-      result = checkFailed(error instanceof Error ? error.message : String(error));
+      outcome = { read: checkFailed(error instanceof Error ? error.message : String(error)) };
     } finally {
       if (temporaryRoot) {
         try {
           await rm(temporaryRoot, { recursive: true, force: true });
         } catch (error) {
-          result = checkFailed(`Could not remove temporary clone: ${error instanceof Error ? error.message : String(error)}`);
+          outcome = {
+            read: checkFailed(`Could not remove temporary clone: ${error instanceof Error ? error.message : String(error)}`),
+          };
         }
       }
     }
-    return result;
+    return outcome;
   }
 
   if (entry.local_path_status !== "ok" || typeof entry.local_path !== "string" || !entry.local_path.trim()) {
-    return notChecked("no usable local path in Charts");
+    return { read: notChecked("no usable local path in Charts") };
   }
   const defaultBranch = typeof entry["default-branch"] === "string" && entry["default-branch"].trim()
     ? entry["default-branch"].trim()
     : undefined;
-  if (!defaultBranch) return notChecked("no default branch in Charts");
+  if (!defaultBranch) return { read: notChecked("no default branch in Charts") };
 
   try {
     const localPath = entry.local_path.trim();
     const ref = `refs/heads/${defaultBranch}`;
     const boundedGit = withinDeadline(git, Date.now() + TIMEOUT_MS);
-    const contents = await readContents(ref, (args) => ["-C", localPath, ...args], {
-      timeoutMs: TIMEOUT_MS,
-      env: environment,
-    }, boundedGit);
-    return { kind: "read", contents };
+    const local = (args: string[]) => ["-C", localPath, ...args];
+    const options = { timeoutMs: TIMEOUT_MS, env: environment };
+    const contents = await readContents(ref, local, options, boundedGit);
+    const inspected = inspect ? await inspect(await gitRepoView(ref, local, options, boundedGit)) : undefined;
+    return { read: { kind: "read", contents }, ...(inspect ? { inspected } : {}) };
   } catch (error) {
-    return checkFailed(error instanceof Error ? error.message : String(error));
+    return { read: checkFailed(error instanceof Error ? error.message : String(error)) };
   }
 }
 
