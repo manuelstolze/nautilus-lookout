@@ -1,7 +1,8 @@
 // The view's terminal session on Ink. runView keeps the state, reads the
-// keys, runs the check child, reads the saved report every 2 seconds, and
+// keys, runs the check child and the fix child, reads the saved report
+// every 2 seconds, and
 // hands each new state to Ink, which draws it on the alternate screen. On
-// quit, a signal, or an error it stops the check child first, then unmounts
+// quit, a signal, or an error it stops its children first, then unmounts
 // Ink, leaves the alternate screen, shows the cursor, and turns raw mode off.
 // The view writes no files; only the check child writes the report.
 //
@@ -9,14 +10,27 @@
 // cannot start reports it without loading them. Ported from the Bridge
 // viewer's ui/app.ts, without the watcher and the changes.
 
+import { homedir } from "node:os";
 import { dirname, resolve } from "node:path";
 import { emitKeypressEvents } from "node:readline";
 import { fileURLToPath } from "node:url";
 import type { Instance } from "ink";
 import { readReadiness, type ReadinessReport } from "../readiness/readiness-file.ts";
-import type { Environment } from "../readiness/types.ts";
+import type { Environment, ModuleLocation } from "../readiness/types.ts";
+import { supportedBridge } from "../readiness/versions.ts";
 import { createCheckController, type CheckControllerOptions } from "./check.ts";
-import { applyRefresh, clampDetailScroll, handleKey, initialState, terminalKey, type TerminalKey, type ViewState } from "./model.ts";
+import { createFixController, runCommand, type FixController, type FixControllerOptions, type FixResult } from "./fix.ts";
+import {
+  applyRefresh,
+  clampDetailScroll,
+  fixFailedNotice,
+  fixOpenedNotice,
+  handleKey,
+  initialState,
+  terminalKey,
+  type TerminalKey,
+  type ViewState,
+} from "./model.ts";
 import { colorDepth, setColorDepth } from "./ui/palette.ts";
 
 const ALT_SCREEN_OFF = "\u001b[?1049l";
@@ -35,6 +49,11 @@ export type ViewOptions = {
   fail: (code: "no-terminal" | "external", message: string) => number;
   readReport?: () => ReadinessReport | undefined;
   check?: CheckControllerOptions;
+  // Finds a supported `bridge` once when the view starts; without one the
+  // fix key is hidden and does nothing.
+  bridge?: () => Promise<ModuleLocation | undefined>;
+  // The fix child's spawn and kill, for tests; the command comes from bridge.
+  fix?: Omit<FixControllerOptions, "command" | "prefix">;
   // Called with every state the view draws, for tests.
   onDraw?: (state: ViewState) => void;
 };
@@ -74,6 +93,9 @@ export async function runView(options: ViewOptions): Promise<number> {
     let ink: Instance | undefined;
     let drawFailed = false;
     let interval: NodeJS.Timeout | undefined;
+    // Set once a supported `bridge` is found.
+    let fix: FixController | undefined;
+    let noticeTimer: NodeJS.Timeout | undefined;
 
     // Unmounting Ink leaves the alternate screen and shows the cursor. If Ink
     // never drew or could not unmount, the view writes both itself.
@@ -81,6 +103,7 @@ export async function runView(options: ViewOptions): Promise<number> {
       if (restored) return;
       restored = true;
       clearInterval(interval);
+      clearTimeout(noticeTimer);
       input.off("keypress", onKeypress);
       output.off("resize", onResize);
       process.off("SIGINT", onSigint);
@@ -130,7 +153,10 @@ export async function runView(options: ViewOptions): Promise<number> {
     const draw = () => {
       // A refresh that ends after quitting must not draw on the restored terminal.
       if (finished || drawFailed) return;
-      viewState = clampDetailScroll({ ...viewState, check: check.state() }, geometry(viewState).detailMaxScroll);
+      viewState = clampDetailScroll(
+        { ...viewState, check: check.state(), fixAvailable: fix !== undefined, fixRunning: fix?.running() ?? false },
+        geometry(viewState).detailMaxScroll,
+      );
       options.onDraw?.(viewState);
       const app = h(ViewApp, { state: viewState, onError: onDrawError });
       try {
@@ -158,12 +184,19 @@ export async function runView(options: ViewOptions): Promise<number> {
       if (finished || stopping) return;
       stopping = true;
       clearInterval(interval);
-      let pending: Promise<void>;
-      try {
-        pending = check.stop();
-      } catch (stopError) {
-        pending = Promise.reject(stopError);
-      }
+      // Both children get SIGTERM at once, and the view waits for both.
+      const stopChild = (stop: () => Promise<void>): Promise<void> => {
+        try {
+          return stop();
+        } catch (stopError) {
+          return Promise.reject(stopError);
+        }
+      };
+      const stops = [stopChild(() => check.stop()), stopChild(() => fix?.stop() ?? Promise.resolve())];
+      const pending = Promise.allSettled(stops).then((results) => {
+        const failed = results.find((result) => result.status === "rejected");
+        if (failed) throw failed.reason;
+      });
       draw();
       let exitCode = code;
       try {
@@ -195,6 +228,29 @@ export async function runView(options: ViewOptions): Promise<number> {
       if (completion) void completion.then(refresh);
     };
 
+    // Opens a specify session through the Bridge for one repository. It runs
+    // apart from the check child, so neither waits for the other.
+    // The notice of an opened session goes after its time, with a redraw.
+    const onFixResult = (result: FixResult) => {
+      if (finished || stopping || result.status === "stopped") return;
+      clearTimeout(noticeTimer);
+      if (result.status === "failed") viewState = { ...viewState, notice: fixFailedNotice(result.reason) };
+      else {
+        const notice = fixOpenedNotice(result.space, Date.now());
+        viewState = { ...viewState, notice };
+        noticeTimer = setTimeout(() => {
+          if (viewState.notice === notice) viewState = { ...viewState, notice: undefined };
+          draw();
+        }, Math.max(0, (notice.until ?? 0) - Date.now()));
+      }
+      draw();
+    };
+    const startFix = (id: string) => {
+      const completion = fix?.start(id);
+      draw();
+      if (completion) void completion.then(onFixResult);
+    };
+
     const onKeypress = (text: string | undefined, key: TerminalKey) => {
       if (stopping) return;
       const pressed = terminalKey(text, key);
@@ -206,6 +262,7 @@ export async function runView(options: ViewOptions): Promise<number> {
       }
       if (result.effect?.type === "check") return startCheck();
       if (result.effect?.type === "recheck") return startCheck(result.effect.id);
+      if (result.effect?.type === "fix") return startFix(result.effect.id);
       draw();
     };
 
@@ -233,6 +290,16 @@ export async function runView(options: ViewOptions): Promise<number> {
       process.once("unhandledRejection", onUncaught);
       draw();
       interval = setInterval(refresh, POLL_MS);
+      // The Bridge is looked up once, after the first draw, so the view
+      // never waits for it.
+      const findBridge = options.bridge ?? (() => supportedBridge(options.environment, homedir(), runCommand));
+      void findBridge().then((location) => {
+        if (!location || finished || stopping) return;
+        fix = createFixController({ ...options.fix, command: location.command, prefix: location.args });
+        draw();
+      }, () => {
+        // An unreadable Bridge leaves the fix key hidden.
+      });
     } catch (error) {
       void requestStop(1, error);
     }

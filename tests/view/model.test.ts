@@ -2,7 +2,10 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { READINESS_CHECK_NAMES } from "../../src/readiness/readiness-file.ts";
 import {
+  activeNotice,
   applyRefresh,
+  fixFailedNotice,
+  fixOpenedNotice,
   CHECK_LABELS,
   checkLabel,
   checkPassCounts,
@@ -260,5 +263,41 @@ describe("the keys", () => {
     assert.deepEqual(recheck.state.check, { status: "checking" });
     const checking = state({ check: { status: "checking" } });
     for (const key of ["s", "c"]) assert.deepEqual(handleKey(checking, key, GEOMETRY), { state: checking }, key);
+  });
+
+  test("f opens a specify session on a partly ready row and on a ready row without a glossary", () => {
+    for (const id of ["Lookbook", "nautilus-lookout"]) {
+      const result = handleKey(state({ fixAvailable: true, selected: id }), "f", GEOMETRY);
+      assert.deepEqual(result.effect, { type: "fix", id }, id);
+      assert.equal(result.state.fixRunning, true, id);
+    }
+  });
+
+  test("f starts nothing on check failed, not checked, and 6-of-6 rows, or while a fix runs", () => {
+    for (const id of ["delta", "epsilon", "alpha"]) {
+      const current = state({ fixAvailable: true, selected: id });
+      assert.deepEqual(handleKey(current, "f", GEOMETRY), { state: current }, id);
+    }
+    const running = press(state({ fixAvailable: true, selected: "Lookbook" }), "f");
+    assert.deepEqual(handleKey(running, "f", GEOMETRY), { state: running });
+  });
+
+  test("f starts nothing without a supported bridge, and other keys keep working while a fix runs", () => {
+    const unavailable = state({ selected: "Lookbook" });
+    assert.deepEqual(handleKey(unavailable, "f", GEOMETRY), { state: unavailable });
+    const running = state({ fixAvailable: true, fixRunning: true, selected: "Lookbook" });
+    assert.deepEqual(handleKey(running, "s", GEOMETRY).effect, { type: "check" });
+    assert.equal(press(running, "j").selected, "alpha");
+  });
+
+  test("a failed fix run's notice clears on the next key, and an opened one keeps its 5 seconds", () => {
+    const failed = state({ notice: fixFailedNotice("no local path") });
+    assert.equal(failed.notice?.text, "bridge specify failed: no local path");
+    assert.equal(press(failed, "j").notice, undefined);
+    const opened = state({ notice: fixOpenedNotice("nautilus-alpha", 1_000) });
+    assert.deepEqual(opened.notice, { text: "specify session opened in nautilus-alpha", tone: "info", until: 6_000 });
+    assert.deepEqual(press(opened, "j").notice, opened.notice);
+    assert.equal(activeNotice(opened, 5_999), opened.notice);
+    assert.equal(activeNotice(opened, 6_000), undefined);
   });
 });

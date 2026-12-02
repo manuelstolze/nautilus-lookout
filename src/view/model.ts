@@ -155,6 +155,27 @@ export type CheckState =
   | { status: "idle" | "checking" }
   | { status: "error"; reason: string };
 
+// A notice in the status bar after a fix run: until a time in milliseconds,
+// or, without one, until the next key.
+export type Notice = { text: string; tone: "info" | "danger"; until?: number };
+
+// How long the notice of an opened specify session stays.
+export const FIX_NOTICE_MS = 5_000;
+
+export function fixOpenedNotice(space: string, now: number): Notice {
+  return { text: `specify session opened in ${space}`, tone: "info", until: now + FIX_NOTICE_MS };
+}
+
+export function fixFailedNotice(reason: string): Notice {
+  return { text: `bridge specify failed: ${reason}`, tone: "danger" };
+}
+
+// The notice the status bar shows at a time: none once its time is over.
+export function activeNotice(state: Pick<ViewState, "notice">, now: number): Notice | undefined {
+  const notice = state.notice;
+  return notice && (notice.until === undefined || now < notice.until) ? notice : undefined;
+}
+
 export type ViewState = {
   report: ReadinessReport | undefined;
   // The selected repository's ID, kept across refreshes and filters.
@@ -168,6 +189,13 @@ export type ViewState = {
   textFilter: string;
   textEditing: boolean;
   check: CheckState;
+  // Whether a supported `bridge` was found when the view started, so the
+  // fix key works and the status bar lists it.
+  fixAvailable: boolean;
+  // Whether a `bridge specify` child runs; another f waits for it to end.
+  fixRunning: boolean;
+  // The fix run's notice in the status bar.
+  notice: Notice | undefined;
   width: number;
   height: number;
   color: boolean;
@@ -182,6 +210,9 @@ export function initialState(options: Pick<ViewState, "report" | "width" | "heig
     textFilter: "",
     textEditing: false,
     check: { status: "idle" },
+    fixAvailable: false,
+    fixRunning: false,
+    notice: undefined,
     ...options,
   };
 }
@@ -245,7 +276,8 @@ export function detailOpen(state: Pick<ViewState, "detail" | "width">): boolean 
 export type ViewEffect =
   | { type: "quit" }
   | { type: "check" }
-  | { type: "recheck"; id: string };
+  | { type: "recheck"; id: string }
+  | { type: "fix"; id: string };
 
 export type KeyResult = { state: ViewState; effect?: ViewEffect };
 
@@ -316,10 +348,28 @@ function checkKey(state: ViewState, key: string): KeyResult | undefined {
   return { state: { ...state, selected: id, check: { status: "checking" } }, effect: { type: "recheck", id } };
 }
 
-export function handleKey(state: ViewState, key: string, geometry: Geometry): KeyResult {
-  if (key === "ctrl-c") return { state, effect: { type: "quit" } };
+// Whether f may open a specify session for a repository: it was checked and
+// fails at least one check, required or recommended.
+export function canFix(repository: Pick<ReadinessRepository, "status" | "passed" | "total"> | undefined): boolean {
+  return repository !== undefined && isChecked(repository) && repository.passed < repository.total;
+}
+
+// f asks the Bridge to open a specify session for the selected repository,
+// when the Bridge is available, no fix run is active, and the row can be fixed.
+function fixKey(state: ViewState, key: string): KeyResult | undefined {
+  if (key.toLocaleLowerCase() !== "f") return undefined;
+  if (!state.fixAvailable || state.fixRunning) return { state };
+  const repository = selectedRepository(state);
+  if (!repository || !canFix(repository)) return { state };
+  return { state: { ...state, selected: repository.id, fixRunning: true }, effect: { type: "fix", id: repository.id } };
+}
+
+export function handleKey(current: ViewState, key: string, geometry: Geometry): KeyResult {
+  if (key === "ctrl-c") return { state: current, effect: { type: "quit" } };
+  // The next key clears a notice that has no time of its own.
+  const state = current.notice && current.notice.until === undefined ? { ...current, notice: undefined } : current;
   if (state.textEditing) return textFilterKey(state, key);
-  const check = checkKey(state, key);
+  const check = checkKey(state, key) ?? fixKey(state, key);
   if (check) return check;
   const lower = key.toLocaleLowerCase();
   if (detailOpen(state)) {

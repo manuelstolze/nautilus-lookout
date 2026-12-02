@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { ReadinessScreen, geometry, readinessView } from "../../src/view/draw.ts";
-import { handleKey, initialState, readinessRows, type ViewState } from "../../src/view/model.ts";
+import { fixFailedNotice, fixOpenedNotice, handleKey, initialState, readinessRows, type ViewState } from "../../src/view/model.ts";
 import { h } from "../../src/view/ui/parts.ts";
 import { colorCode, setColorDepth, type Token } from "../../src/view/ui/palette.ts";
 import { exampleReport, NOT_CHECKED_IDS, NOT_CHECKED_REASON, statusReport } from "./readiness-fixture.ts";
@@ -207,6 +207,26 @@ describe("the readiness screen, ported from the Bridge", () => {
       const checking = { ...current, check: { status: "checking" as const } };
       assert.match(plain(draw(checking).at(-1) ?? ""), /^checking… · ↑↓ j\/k/);
     }
+  });
+
+  test("the status bar lists f only when a supported bridge was found", () => {
+    const bars = (fixAvailable: boolean) => [
+      readinessState({ fixAvailable }),
+      readinessState({ fixAvailable, width: 80, height: 24 }),
+      readinessState({ fixAvailable, width: 80, height: 24, detail: true }),
+    ].map((current) => plain(draw(current).at(-1) ?? ""));
+    for (const bar of bars(false)) assert.doesNotMatch(bar, /\bf fix\b/, bar);
+    for (const bar of bars(true)) assert.match(bar, /s check · c re-check · f fix/, bar);
+  });
+
+  test("the status bar shows a running fix run, an opened session for 5 seconds, and a failure", () => {
+    const now = Date.parse("2026-11-28T12:00:00.000Z");
+    const bar = (overrides: Partial<ViewState>, at = now) => plain(readinessView(readinessState({ fixAvailable: true, ...overrides }), new Date(at)).help);
+    assert.match(bar({ fixRunning: true }), /^opening specify session… · ↑↓ j\/k/);
+    const opened = { notice: fixOpenedNotice("nautilus-nautilus-charts", now) };
+    assert.match(bar(opened, now + 4_999), /^specify session opened in nautilus-nautilus-charts +$/);
+    assert.match(bar(opened, now + 5_000), /^↑↓ j\/k/);
+    assert.match(bar({ notice: fixFailedNotice("Charts lists no local path") }), /^bridge specify failed: Charts lists no local path +$/);
   });
 });
 
