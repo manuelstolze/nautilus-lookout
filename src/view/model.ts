@@ -168,6 +168,11 @@ export type ViewState = {
   textFilter: string;
   textEditing: boolean;
   check: CheckState;
+  // Whether a supported `bridge` was found when the view started, so the
+  // fix key works and the status bar lists it.
+  fixAvailable: boolean;
+  // Whether a `bridge specify` child runs; another f waits for it to end.
+  fixRunning: boolean;
   width: number;
   height: number;
   color: boolean;
@@ -182,6 +187,8 @@ export function initialState(options: Pick<ViewState, "report" | "width" | "heig
     textFilter: "",
     textEditing: false,
     check: { status: "idle" },
+    fixAvailable: false,
+    fixRunning: false,
     ...options,
   };
 }
@@ -245,7 +252,8 @@ export function detailOpen(state: Pick<ViewState, "detail" | "width">): boolean 
 export type ViewEffect =
   | { type: "quit" }
   | { type: "check" }
-  | { type: "recheck"; id: string };
+  | { type: "recheck"; id: string }
+  | { type: "fix"; id: string };
 
 export type KeyResult = { state: ViewState; effect?: ViewEffect };
 
@@ -316,10 +324,26 @@ function checkKey(state: ViewState, key: string): KeyResult | undefined {
   return { state: { ...state, selected: id, check: { status: "checking" } }, effect: { type: "recheck", id } };
 }
 
+// Whether f may open a specify session for a repository: it was checked and
+// fails at least one check, required or recommended.
+export function canFix(repository: Pick<ReadinessRepository, "status" | "passed" | "total"> | undefined): boolean {
+  return repository !== undefined && isChecked(repository) && repository.passed < repository.total;
+}
+
+// f asks the Bridge to open a specify session for the selected repository,
+// when the Bridge is available, no fix run is active, and the row can be fixed.
+function fixKey(state: ViewState, key: string): KeyResult | undefined {
+  if (key.toLocaleLowerCase() !== "f") return undefined;
+  if (!state.fixAvailable || state.fixRunning) return { state };
+  const repository = selectedRepository(state);
+  if (!repository || !canFix(repository)) return { state };
+  return { state: { ...state, selected: repository.id, fixRunning: true }, effect: { type: "fix", id: repository.id } };
+}
+
 export function handleKey(state: ViewState, key: string, geometry: Geometry): KeyResult {
   if (key === "ctrl-c") return { state, effect: { type: "quit" } };
   if (state.textEditing) return textFilterKey(state, key);
-  const check = checkKey(state, key);
+  const check = checkKey(state, key) ?? fixKey(state, key);
   if (check) return check;
   const lower = key.toLocaleLowerCase();
   if (detailOpen(state)) {
