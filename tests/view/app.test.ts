@@ -9,6 +9,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { describe, test } from "node:test";
 import { writeReadiness, type ReadinessReport } from "../../src/readiness/readiness-file.ts";
+import type { ModuleLocation } from "../../src/readiness/types.ts";
 import type { CheckChild } from "../../src/view/check.ts";
 import { runView, type ViewOptions } from "../../src/view/app.ts";
 import type { ViewState } from "../../src/view/model.ts";
@@ -60,6 +61,8 @@ async function runInTerminal(
   }) as typeof process.stderr.write;
   try {
     const code = await runView({
+      // No Bridge unless the test gives one, so the machine's `bridge` is not run.
+      bridge: async () => undefined,
       ...options,
       environment: { NO_COLOR: "" },
       fail: (_code, message) => { stderr += `${message}\n`; return 1; },
@@ -215,6 +218,69 @@ describe("lookout view in a terminal", () => {
       assert.equal(exited, true, "the view waited for the child");
       assert.equal(result.code, 0, result.stderr);
       assert.equal(result.rawAfter, false);
+    });
+  });
+});
+
+const BRIDGE: ModuleLocation = { command: "bridge", args: [], available: true, overridden: false };
+
+describe("the fix key in a terminal", () => {
+  test("f starts a fix child while a check child runs, and other keys keep working", async () => {
+    await withState(async (directory) => {
+      writeReadiness(directory, statusReport("2026-11-27T12:00:00.000Z"));
+      const checkChild = new FakeChild();
+      const fixChild = new FakeChild();
+      const checkCalls: string[][] = [];
+      const fixCalls: Array<[string, string[]]> = [];
+      const result = await runInTerminal({
+        stateDirectory: directory,
+        bridge: async () => BRIDGE,
+        check: { command: "lookout", spawn: (_command, args) => { checkCalls.push(args); return checkChild as unknown as CheckChild; } },
+        fix: { spawn: (command, args) => { fixCalls.push([command, args]); return fixChild as unknown as CheckChild; } },
+      }, async (press, states) => {
+        await wait(20);
+        assert.equal(states.at(-1)?.fixAvailable, true);
+        press("2");
+        press("s");
+        press("f");
+        await wait(20);
+        assert.deepEqual(checkCalls, [["check", "--json"]]);
+        assert.deepEqual(fixCalls, [["bridge", ["specify", "beta", "--readiness", "--json"]]]);
+        assert.deepEqual([states.at(-1)?.check.status, states.at(-1)?.fixRunning], ["checking", true]);
+        press("j", "down");
+        press("0");
+        await wait(20);
+        assert.equal(states.at(-1)?.selected, "Lookbook", "other keys keep working");
+        assert.deepEqual(states.at(-1)?.statusFilter, []);
+        fixChild.stdout.emit("data", '{"repository":"beta","space":"nautilus-beta"}');
+        fixChild.exit(0);
+        checkChild.exit(0);
+        await wait(50);
+        assert.equal(states.at(-1)?.fixRunning, false);
+        press("q");
+      });
+      assert.equal(result.code, 0, result.stderr);
+    });
+  });
+
+  test("without a supported bridge, f starts nothing", async () => {
+    await withState(async (directory) => {
+      writeReadiness(directory, statusReport());
+      let spawned = false;
+      const result = await runInTerminal({
+        stateDirectory: directory,
+        fix: { spawn: () => { spawned = true; return new FakeChild() as unknown as CheckChild; } },
+      }, async (press, states) => {
+        await wait(20);
+        press("2");
+        press("f");
+        await wait(20);
+        assert.deepEqual([states.at(-1)?.fixAvailable, states.at(-1)?.fixRunning], [false, false]);
+        press("q");
+      });
+      assert.equal(result.code, 0, result.stderr);
+      assert.equal(spawned, false);
+      assert.doesNotMatch(result.stdout, /f fix/);
     });
   });
 });
