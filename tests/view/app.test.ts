@@ -320,6 +320,39 @@ describe("the fix key in a terminal", () => {
     });
   });
 
+  test("quitting with a check child and a fix child sends SIGTERM to both and waits for both", async () => {
+    await withState(async (directory) => {
+      writeReadiness(directory, statusReport());
+      const checkChild = new FakeChild();
+      const fixChild = new FakeChild();
+      const exits: string[] = [];
+      const result = await runInTerminal({
+        stateDirectory: directory,
+        bridge: async () => BRIDGE,
+        check: { spawn: () => checkChild as unknown as CheckChild },
+        fix: { spawn: () => fixChild as unknown as CheckChild },
+      }, async (press) => {
+        await wait(20);
+        press("2");
+        press("s");
+        press("f");
+        await wait(20);
+        press("q");
+        await wait(100);
+        assert.deepEqual([checkChild.killCalls, fixChild.killCalls], [["SIGTERM"], ["SIGTERM"]]);
+        exits.push("check");
+        checkChild.exit(null, "SIGTERM");
+        await wait(100);
+        assert.deepEqual(exits, ["check"], "the view still waits for the fix child");
+        exits.push("fix");
+        fixChild.exit(null, "SIGTERM");
+      });
+      assert.deepEqual(exits, ["check", "fix"], "the view returned only after both exited");
+      assert.equal(result.code, 0, result.stderr);
+      assert.equal(result.rawAfter, false);
+    });
+  });
+
   test("without a supported bridge, f starts nothing", async () => {
     await withState(async (directory) => {
       writeReadiness(directory, statusReport());

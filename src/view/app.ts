@@ -184,12 +184,19 @@ export async function runView(options: ViewOptions): Promise<number> {
       if (finished || stopping) return;
       stopping = true;
       clearInterval(interval);
-      let pending: Promise<unknown>;
-      try {
-        pending = check.stop();
-      } catch (stopError) {
-        pending = Promise.reject(stopError);
-      }
+      // Both children get SIGTERM at once, and the view waits for both.
+      const stopChild = (stop: () => Promise<void>): Promise<void> => {
+        try {
+          return stop();
+        } catch (stopError) {
+          return Promise.reject(stopError);
+        }
+      };
+      const stops = [stopChild(() => check.stop()), stopChild(() => fix?.stop() ?? Promise.resolve())];
+      const pending = Promise.allSettled(stops).then((results) => {
+        const failed = results.find((result) => result.status === "rejected");
+        if (failed) throw failed.reason;
+      });
       draw();
       let exitCode = code;
       try {
