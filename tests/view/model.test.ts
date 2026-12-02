@@ -2,7 +2,10 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { READINESS_CHECK_NAMES } from "../../src/readiness/readiness-file.ts";
 import {
+  activeNotice,
   applyRefresh,
+  fixFailedNotice,
+  fixOpenedNotice,
   CHECK_LABELS,
   checkLabel,
   checkPassCounts,
@@ -285,5 +288,16 @@ describe("the keys", () => {
     const running = state({ fixAvailable: true, fixRunning: true, selected: "Lookbook" });
     assert.deepEqual(handleKey(running, "s", GEOMETRY).effect, { type: "check" });
     assert.equal(press(running, "j").selected, "alpha");
+  });
+
+  test("a failed fix run's notice clears on the next key, and an opened one keeps its 5 seconds", () => {
+    const failed = state({ notice: fixFailedNotice("no local path") });
+    assert.equal(failed.notice?.text, "bridge specify failed: no local path");
+    assert.equal(press(failed, "j").notice, undefined);
+    const opened = state({ notice: fixOpenedNotice("nautilus-alpha", 1_000) });
+    assert.deepEqual(opened.notice, { text: "specify session opened in nautilus-alpha", tone: "info", until: 6_000 });
+    assert.deepEqual(press(opened, "j").notice, opened.notice);
+    assert.equal(activeNotice(opened, 5_999), opened.notice);
+    assert.equal(activeNotice(opened, 6_000), undefined);
   });
 });

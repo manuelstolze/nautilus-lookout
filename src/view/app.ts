@@ -20,7 +20,17 @@ import type { Environment, ModuleLocation } from "../readiness/types.ts";
 import { supportedBridge } from "../readiness/versions.ts";
 import { createCheckController, type CheckControllerOptions } from "./check.ts";
 import { createFixController, runCommand, type FixController, type FixControllerOptions, type FixResult } from "./fix.ts";
-import { applyRefresh, clampDetailScroll, handleKey, initialState, terminalKey, type TerminalKey, type ViewState } from "./model.ts";
+import {
+  applyRefresh,
+  clampDetailScroll,
+  fixFailedNotice,
+  fixOpenedNotice,
+  handleKey,
+  initialState,
+  terminalKey,
+  type TerminalKey,
+  type ViewState,
+} from "./model.ts";
 import { colorDepth, setColorDepth } from "./ui/palette.ts";
 
 const ALT_SCREEN_OFF = "\u001b[?1049l";
@@ -85,6 +95,7 @@ export async function runView(options: ViewOptions): Promise<number> {
     let interval: NodeJS.Timeout | undefined;
     // Set once a supported `bridge` is found.
     let fix: FixController | undefined;
+    let noticeTimer: NodeJS.Timeout | undefined;
 
     // Unmounting Ink leaves the alternate screen and shows the cursor. If Ink
     // never drew or could not unmount, the view writes both itself.
@@ -92,6 +103,7 @@ export async function runView(options: ViewOptions): Promise<number> {
       if (restored) return;
       restored = true;
       clearInterval(interval);
+      clearTimeout(noticeTimer);
       input.off("keypress", onKeypress);
       output.off("resize", onResize);
       process.off("SIGINT", onSigint);
@@ -211,7 +223,19 @@ export async function runView(options: ViewOptions): Promise<number> {
 
     // Opens a specify session through the Bridge for one repository. It runs
     // apart from the check child, so neither waits for the other.
-    const onFixResult = (_result: FixResult) => {
+    // The notice of an opened session goes after its time, with a redraw.
+    const onFixResult = (result: FixResult) => {
+      if (finished || stopping || result.status === "stopped") return;
+      clearTimeout(noticeTimer);
+      if (result.status === "failed") viewState = { ...viewState, notice: fixFailedNotice(result.reason) };
+      else {
+        const notice = fixOpenedNotice(result.space, Date.now());
+        viewState = { ...viewState, notice };
+        noticeTimer = setTimeout(() => {
+          if (viewState.notice === notice) viewState = { ...viewState, notice: undefined };
+          draw();
+        }, Math.max(0, (notice.until ?? 0) - Date.now()));
+      }
       draw();
     };
     const startFix = (id: string) => {

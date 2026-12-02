@@ -263,6 +263,63 @@ describe("the fix key in a terminal", () => {
     });
   });
 
+  test("the status bar shows the running fix, ignores a second f, and names the opened space", async () => {
+    await withState(async (directory) => {
+      writeReadiness(directory, statusReport());
+      const children: FakeChild[] = [];
+      const result = await runInTerminal({
+        stateDirectory: directory,
+        bridge: async () => BRIDGE,
+        fix: { spawn: () => { const child = new FakeChild(); children.push(child); return child as unknown as CheckChild; } },
+      }, async (press, states) => {
+        await wait(20);
+        press("2");
+        press("f");
+        press("f");
+        await wait(20);
+        assert.equal(children.length, 1, "a second f starts nothing");
+        children[0].stdout.emit("data", '{"repository":"beta","space":"nautilus-beta"}');
+        children[0].exit(0);
+        await wait(50);
+        const notice = states.at(-1)?.notice;
+        assert.equal(notice?.text, "specify session opened in nautilus-beta");
+        const remaining = (notice?.until ?? 0) - Date.now();
+        assert.ok(remaining > 4_500 && remaining <= 5_000, `about 5 seconds left: ${remaining}`);
+        press("q");
+      });
+      assert.equal(result.code, 0, result.stderr);
+      assert.match(result.stdout, /opening specify session…/);
+      assert.match(result.stdout, /specify session opened in nautilus-beta/);
+    });
+  });
+
+  test("a failed fix run shows bridge specify failed: and its first stderr line until the next key", async () => {
+    await withState(async (directory) => {
+      writeReadiness(directory, statusReport());
+      const child = new FakeChild();
+      const result = await runInTerminal({
+        stateDirectory: directory,
+        bridge: async () => BRIDGE,
+        fix: { spawn: () => child as unknown as CheckChild },
+      }, async (press, states) => {
+        await wait(20);
+        press("2");
+        press("f");
+        await wait(20);
+        child.stderr.emit("data", "Charts lists no local path for beta\nsecond line\n");
+        child.exit(1);
+        await wait(50);
+        assert.equal(states.at(-1)?.notice?.text, "bridge specify failed: Charts lists no local path for beta");
+        press("j", "down");
+        await wait(20);
+        assert.equal(states.at(-1)?.notice, undefined, "the next key clears the failure");
+        press("q");
+      });
+      assert.equal(result.code, 0, result.stderr);
+      assert.match(result.stdout, /bridge specify failed: Charts lists no local path for beta/);
+    });
+  });
+
   test("without a supported bridge, f starts nothing", async () => {
     await withState(async (directory) => {
       writeReadiness(directory, statusReport());

@@ -10,6 +10,7 @@ import React from "react";
 import { Box } from "ink";
 import type { CheckKind, ReadinessReport, ReadinessRepository, ReadinessStatus } from "../readiness/readiness-file.ts";
 import {
+  activeNotice,
   CHECKED_STATUSES,
   checkPassCounts,
   detailOpen,
@@ -249,15 +250,23 @@ const EDITING_HELP = "type an ID · Backspace delete · Enter keep";
 
 const NO_SURFACE: SurfaceView = { lines: [], width: 0, height: 0, tone: "base", padding: 0 };
 
-// The status bar: the check state and the keys on the left, the action that
-// leaves, and a pill per active filter at the right end.
-function statusBar(state: ViewState, keys: string, action: string): string {
+// The status bar: the check state, the running fix run, and the keys on the
+// left, the action that leaves, and a pill per active filter at the right
+// end. A fix run's notice takes the whole bar while it shows, so a narrow
+// screen still shows the space or the reason.
+function statusBar(state: ViewState, keys: string, action: string, now: Date): string {
   const checking = state.check.status === "checking" ? "checking… · " : "";
+  const notice = state.fixRunning ? undefined : activeNotice(state, now.getTime());
+  if (notice) {
+    const text = fitText(`${checking}${oneLine(notice.text)}`, state.width).trimEnd();
+    return fillLine(paint(text, [notice.tone], state.color), state.width, "surface1", state.color);
+  }
+  const left = `${checking}${state.fixRunning ? "opening specify session… · " : ""}${keys}`;
   const pills = [
     ...(state.statusFilter.length > 0 ? [pillText(`status: ${state.statusFilter.join(", ")}`, "info", state.color)] : []),
     ...(state.textFilter ? [pillText(`id: ${state.textFilter}`, "info", state.color)] : []),
   ];
-  return statusBarText({ keys: `${checking}${keys}`, action, pills, width: state.width, color: state.color });
+  return statusBarText({ keys: left, action, pills, width: state.width, color: state.color });
 }
 
 export function readinessView(state: ViewState, now = new Date()): ReadinessView {
@@ -277,7 +286,7 @@ export function readinessView(state: ViewState, now = new Date()): ReadinessView
       list: NO_SURFACE,
       detail,
       body: detail,
-      help: statusBar(state, detailHelp(fix), "Esc/q list"),
+      help: statusBar(state, detailHelp(fix), "Esc/q list", now),
     };
   }
   const split = layoutFor(state.width) === "split";
@@ -314,8 +323,8 @@ export function readinessView(state: ViewState, now = new Date()): ReadinessView
     }
     : NO_SURFACE;
   const help = state.textEditing
-    ? statusBar(state, EDITING_HELP, "Esc clear")
-    : statusBar(state, listHelp(!split, fix), filtersActive(state) ? "Esc clear · q quit" : "q quit");
+    ? statusBar(state, EDITING_HELP, "Esc clear", now)
+    : statusBar(state, listHelp(!split, fix), filtersActive(state) ? "Esc clear · q quit" : "q quit", now);
   return {
     detailOpen: false,
     overview: overviewSurface,
