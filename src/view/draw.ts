@@ -239,9 +239,12 @@ export type ReadinessView = {
   help: string;
 };
 
-const LIST_HELP = "↑↓ j/k select · s check · c re-check · 1-5 0 status · / filter";
-const LIST_HELP_SINGLE = "↑↓ j/k select · Enter detail · s check · c re-check · 1-5 0 status · / filter";
-const DETAIL_HELP = "↑↓ j/k scroll · s check · c re-check";
+// The keys of the list and the detail; FIX_HELP follows the check keys only
+// when the fix key works.
+const CHECK_HELP = "s check · c re-check";
+const FIX_HELP = " · f fix";
+const listHelp = (single: boolean, fix: string) => `↑↓ j/k select · ${single ? "Enter detail · " : ""}${CHECK_HELP}${fix} · 1-5 0 status · / filter`;
+const detailHelp = (fix: string) => `↑↓ j/k scroll · ${CHECK_HELP}${fix}`;
 const EDITING_HELP = "type an ID · Backspace delete · Enter keep";
 
 const NO_SURFACE: SurfaceView = { lines: [], width: 0, height: 0, tone: "base", padding: 0 };
@@ -259,6 +262,7 @@ function statusBar(state: ViewState, keys: string, action: string): string {
 
 export function readinessView(state: ViewState, now = new Date()): ReadinessView {
   const { width, height: area } = screenArea(state);
+  const fix = state.fixAvailable ? FIX_HELP : "";
   const inner = Math.max(1, width - 2);
   const repository = selectedRepository(state);
   if (detailOpen(state)) {
@@ -273,7 +277,7 @@ export function readinessView(state: ViewState, now = new Date()): ReadinessView
       list: NO_SURFACE,
       detail,
       body: detail,
-      help: statusBar(state, DETAIL_HELP, "Esc/q list"),
+      help: statusBar(state, detailHelp(fix), "Esc/q list"),
     };
   }
   const split = layoutFor(state.width) === "split";
@@ -311,7 +315,7 @@ export function readinessView(state: ViewState, now = new Date()): ReadinessView
     : NO_SURFACE;
   const help = state.textEditing
     ? statusBar(state, EDITING_HELP, "Esc clear")
-    : statusBar(state, split ? LIST_HELP : LIST_HELP_SINGLE, filtersActive(state) ? "Esc clear · q quit" : "q quit");
+    : statusBar(state, listHelp(!split, fix), filtersActive(state) ? "Esc clear · q quit" : "q quit");
   return {
     detailOpen: false,
     overview: overviewSurface,

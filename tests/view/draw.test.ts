@@ -208,6 +208,16 @@ describe("the readiness screen, ported from the Bridge", () => {
       assert.match(plain(draw(checking).at(-1) ?? ""), /^checking… · ↑↓ j\/k/);
     }
   });
+
+  test("the status bar lists f only when a supported bridge was found", () => {
+    const bars = (fixAvailable: boolean) => [
+      readinessState({ fixAvailable }),
+      readinessState({ fixAvailable, width: 80, height: 24 }),
+      readinessState({ fixAvailable, width: 80, height: 24, detail: true }),
+    ].map((current) => plain(draw(current).at(-1) ?? ""));
+    for (const bar of bars(false)) assert.doesNotMatch(bar, /\bf fix\b/, bar);
+    for (const bar of bars(true)) assert.match(bar, /s check · c re-check · f fix/, bar);
+  });
 });
 
 // The overview, list, and detail of the split layout, and the single
