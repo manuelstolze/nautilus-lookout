@@ -1,8 +1,10 @@
-import { moduleTransport } from "./modules.ts";
-import type { CommandResult, ModuleLocation } from "./types.ts";
+import { locateBridge, moduleTransport } from "./modules.ts";
+import type { CommandResult, Environment, ModuleLocation } from "./types.ts";
 
 export const MODULE_VERSION_RANGES = {
   charts: "^3.0",
+  // `bridge specify <repo> --readiness` came with Bridge 3.1 (NBR-0105).
+  bridge: "^3.1",
 } as const;
 
 export type ModuleName = keyof typeof MODULE_VERSION_RANGES;
@@ -71,6 +73,21 @@ export async function checkModuleVersion(
       ? `version ${version} is outside supported range ${range}`
       : `version could not be read; supported range is ${range}`,
   };
+}
+
+/**
+ * The `bridge` command for the view's fix key, when it is found and its
+ * `bridge --version --json` is in the supported range; otherwise undefined.
+ * The Lookout works without the Bridge, so an unavailable one is no error.
+ */
+export async function supportedBridge(
+  environment: Environment,
+  homeDirectory: string,
+  run: (command: string, args: string[]) => CommandResult | Promise<CommandResult>,
+): Promise<ModuleLocation | undefined> {
+  const location = locateBridge(environment, homeDirectory);
+  const check = await checkModuleVersion(location, "bridge", run);
+  return check.supported ? location : undefined;
 }
 
 export function moduleVersion(output: string, module: ModuleName): string | undefined {

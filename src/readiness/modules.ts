@@ -25,12 +25,9 @@ function findOnPath(name: string, pathValue: string | undefined): boolean {
   return pathValue.split(delimiter).some((folder) => folder !== "" && isExecutableFile(join(folder, name)));
 }
 
-/** Where the `charts` command is: a checkout named by `NAUTILUS_CHARTS`, or `charts` on `PATH`. */
-export function locateCharts(
-  environment: Environment = process.env,
-  homeDirectory = homedir(),
-): ModuleLocation {
-  const name = "charts";
+// Where a module's command is: a checkout named by `NAUTILUS_<NAME>`, run
+// as `bin/<name>.js` with Node, or `<name>` on `PATH`. The override wins.
+function locateModule(name: string, environment: Environment, homeDirectory: string): ModuleLocation {
   const override = environment[`NAUTILUS_${name.toUpperCase()}`]?.trim();
   if (override) {
     const script = join(expandPath(override, homeDirectory), "bin", `${name}.js`);
@@ -49,6 +46,22 @@ export function locateCharts(
     available: findOnPath(name, environment.PATH),
     overridden: false,
   };
+}
+
+/** Where the `charts` command is: a checkout named by `NAUTILUS_CHARTS`, or `charts` on `PATH`. */
+export function locateCharts(
+  environment: Environment = process.env,
+  homeDirectory = homedir(),
+): ModuleLocation {
+  return locateModule("charts", environment, homeDirectory);
+}
+
+/** Where the `bridge` command is, for the view's fix key: a checkout named by `NAUTILUS_BRIDGE`, or `bridge` on `PATH`. */
+export function locateBridge(
+  environment: Environment = process.env,
+  homeDirectory = homedir(),
+): ModuleLocation {
+  return locateModule("bridge", environment, homeDirectory);
 }
 
 export type ModuleRunner<Result extends CommandResult | Promise<CommandResult>> = (
