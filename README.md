@@ -24,15 +24,17 @@ flowchart LR
     Charts[(nautilus-charts)]
     Repositories[(repositories)]
     Readers[other modules and mods]
+    Bridge[nautilus-bridge]
 
     Lookout -->|lists repositories| Charts
+    Lookout -.->|fix key: bridge specify, optional| Bridge
     Lookout -.->|reads, never writes| Repositories
     Readers -.->|lookout show --json| Lookout
 ```
 
 The Lookout needs Charts for the list of repositories and reaches it only through the `charts` command. It reads each repository through a temporary shallow clone, or through the default-branch ref of a local checkout, and changes nothing there. Until a later Bridge change removes it, `bridge readiness` in the Bridge gives the same results.
 
-`lookout view` is the Lookout's own terminal view of the saved report, with the look of the Bridge viewer's readiness screen. It shows the totals, a list of repositories with their marks, and the selected repository's checks with fix hints. Press `1` to `5` to show only some statuses, `/` to filter by ID, `s` to check every repository, and `c` to re-check the selected one. [docs/structure.md](docs/structure.md#lookout-view---json) describes the screen and its keys.
+`lookout view` is the Lookout's own terminal view of the saved report, with the look of the Bridge viewer's readiness screen. It shows the totals, a list of repositories with their marks, and the selected repository's checks with fix hints. Press `1` to `5` to show only some statuses, `/` to filter by ID, `s` to check every repository, and `c` to re-check the selected one. On a checked repository that fails a check, the fix key `f` runs `bridge specify <id> --readiness --json`, which opens an agent session that drafts a change to make the repository agent-ready, and the status bar names the space where it opened. The Lookout finds `bridge` on `PATH`, or through `NAUTILUS_BRIDGE`, and uses it only at version `^3.1`; without it, the view hides the key ([nautilus-bridge ADR 0036](https://github.com/manuelstolze/nautilus-bridge/blob/main/docs/adr/0036-the-bridge-and-the-lookout-call-each-other-through-their-commands.md)). [docs/structure.md](docs/structure.md#lookout-view---json) describes the screen and its keys.
 
 `lookout suggest <id>` helps fix one repository. It reads the repository's default branch fresh, replaces its row in the saved report, and prints every failed check, required ones first, with the missing path and its fix hint. Beside them, it prints facts that help draft the fix: the guidance files the repository already has, its script, Makefile target, and justfile recipe names, its top five languages, and its description, system, tags, and dependencies from Charts. It writes nothing to the repository and runs none of its files; with `--json`, the Bridge can use the result to draft a change. Without a saved report, it still prints the suggestions and notes that no report was updated.
 
@@ -44,7 +46,7 @@ The Lookout needs Charts for the list of repositories and reaches it only throug
 | `lookout check <id> [--json]` | Re-checks one repository and replaces only its row in the saved report |
 | `lookout suggest <id> [--json]` | Re-checks one repository, updates its row, and prints each failed check with its fix hint and the repository's facts |
 | `lookout show [--json]` | Prints the saved report without checking |
-| `lookout view` | Shows the saved report in the terminal, with filters, a full check on `s`, and a re-check on `c` |
+| `lookout view` | Shows the saved report in the terminal, with filters, a full check on `s`, a re-check on `c`, and a specify session through the Bridge on `f` |
 | `lookout describe --json` | Lists every command, option, output field, and error code |
 | `lookout --version [--json]` | Prints the module name and version |
 
@@ -61,7 +63,7 @@ ln -sfn "$PWD/bin/lookout.js" "$HOME/.local/bin/lookout"
 lookout --version
 ```
 
-Add `~/.local/bin` to `PATH` in your shell profile if it is not there yet. To use a Charts checkout instead of `charts` on `PATH`, set `NAUTILUS_CHARTS` to its path.
+Add `~/.local/bin` to `PATH` in your shell profile if it is not there yet. To use a Charts checkout instead of `charts` on `PATH`, set `NAUTILUS_CHARTS` to its path. The fix key of `lookout view` needs `bridge` 3.1 or later within 3.x, on `PATH` or through `NAUTILUS_BRIDGE` set to a Bridge checkout; the Lookout works without it.
 
 ## Documents
 

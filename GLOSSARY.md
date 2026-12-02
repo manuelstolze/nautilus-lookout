@@ -59,3 +59,7 @@ _Avoid_: fix, recommendation, skeleton
 **Readiness view**:
 The terminal screen of `lookout view`: an overview of the saved readiness report, a list of its repositories, and the selected repository's detail with fix hints. It reads the report every 2 seconds, starts a full check or a re-check as a child, and writes no files itself.
 _Avoid_: dashboard, readiness screen, TUI
+
+**Fix key**:
+The key in the Lookout view that asks the Bridge to open a specify session for the selected repository.
+_Avoid_: fix button, auto-fix

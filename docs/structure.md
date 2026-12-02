@@ -19,15 +19,16 @@ src/readiness/          the readiness check, copied from the Bridge
   repo-view.ts          RepoView: the default branch's tree paths, capped at 100,000, and reads of single small files
   readiness-file.ts     the report's form, and reading and writing readiness.json
   charts.ts             the Charts commands: catalog list, find, and show
-  modules.ts            finding `charts` on PATH or through NAUTILUS_CHARTS, and running it with --json
-  versions.ts           the supported Charts range, ^3.0, and the version check
+  modules.ts            finding `charts` and `bridge` on PATH or through NAUTILUS_CHARTS and NAUTILUS_BRIDGE, and running them with --json
+  versions.ts           the supported ranges, Charts ^3.0 and Bridge ^3.1, and the version check
   state.ts              the state folder, nautilus-lookout/
   errors.ts             the error codes; every error exits with code 1
 src/view/               `lookout view`, ported from the Bridge viewer's readiness screen
-  app.ts                the terminal session: the terminal check, the 2-second poll, the keys, the check child, and the shutdown
+  app.ts                the terminal session: the terminal check, the 2-second poll, the keys, the check and fix children, and the shutdown
   model.ts              the pure state: rows, labels, fix hints from hints.ts, filters, selection, row age, layout choice, and keys
   draw.ts               the screen's surfaces and status bar, and the Ink elements that draw them
   check.ts              runs `lookout check [<id>] --json` as one child at a time
+  fix.ts                runs `bridge specify <id> --readiness --json` for the fix key, apart from the check child
   ui/                   the palette (ADR 0004), text helpers, and the styled parts drawn with Ink (ADR 0003)
 tests/                  node:test tests; tests/readiness/ and tests/view/ hold the tests carried over from the Bridge
 docs/adr/               architecture decision records
@@ -135,7 +136,7 @@ The list heading reads `Repositories (<total>)`, or `Repositories (<shown> of <t
 
 For a checked repository, the detail shows its status pill, its own age when it was re-checked after the report, `Required <passed>/3 · Recommended <passed>/3`, and its checks with `✓` or `✗`. Under each failed check, an indented, dim fix hint says what to add, such as `Add a non-empty README.md at the repository root.`. For a `check failed` or `not checked` repository, the detail shows the status pill and the report's reason.
 
-The status bar shows `checking…` while a check runs, the keys, and a pill per active filter, such as `[status: not ready]` and `[id: look]`.
+The status bar shows `checking…` while a check runs, the keys, and a pill per active filter, such as `[status: not ready]` and `[id: look]`. It lists `f fix` only when a supported `bridge` was found. While a fix run is active, it shows `opening specify session…`. After it, the notice takes the whole status bar: `specify session opened in <space>`, with the space from the child's JSON, for about 5 seconds, or `bridge specify failed:` and the child's first error line until the next key.
 
 | Keys | Where | Action |
 | --- | --- | --- |
@@ -148,10 +149,13 @@ The status bar shows `checking…` while a check runs, the keys, and a pill per 
 | `/` | List | Type a text filter: a case-insensitive part of the repository ID; `Enter` keeps it, `Esc` clears it |
 | `s` | List, detail | Start `lookout check --json` as a child |
 | `c` | List, detail | Re-check the selected repository with `lookout check <id> --json` as a child |
+| `f` | List, detail | The fix key: on a checked repository that fails a check, required or recommended, run `bridge specify <id> --readiness --json` as a child to open a specify session; only with a supported `bridge` |
 | `Esc` | List | Clear the text filter, then the status filter, then quit |
 | `q`, Ctrl-C | List | Quit |
 
-The selection keeps its repository ID across refreshes, new reports, and filters; when the ID is gone, the first shown row is selected. Only one check runs at a time: `s` and `c` do nothing while one runs. When the child ends, the view reads the saved report again. The view reads the saved report every 2 seconds. On `q`, Ctrl-C, SIGTERM, or SIGHUP, it sends SIGTERM to a running check child, waits for it to stop, and restores the terminal: it leaves the alternate screen, shows the cursor, and turns raw mode off. The view itself writes no files; only the check child writes the report.
+The selection keeps its repository ID across refreshes, new reports, and filters; when the ID is gone, the first shown row is selected. Only one check runs at a time: `s` and `c` do nothing while one runs. When the child ends, the view reads the saved report again. The view reads the saved report every 2 seconds. A fix run runs apart from the check, so `f` never waits for `s` or `c`, and only one fix run runs at a time. `f` does nothing on `check failed` and `not checked` rows, on rows that pass all six checks, and while a fix run is active. On `q`, Ctrl-C, SIGTERM, or SIGHUP, it sends SIGTERM to a running check child and a running fix child, waits for both to stop, and restores the terminal: it leaves the alternate screen, shows the cursor, and turns raw mode off. The view itself writes no files; only the check child writes the report.
+
+The view looks up `bridge` once when it starts, after its first draw: through `NAUTILUS_BRIDGE`, which names a Bridge checkout whose `bin/bridge.js` it runs with Node, or else `bridge` on `PATH`. It reads `bridge --version --json` and uses the Bridge only within `^3.1`, the first Bridge with `bridge specify --readiness`. When `bridge` is missing or its version is outside the range, the view works as before, without the fix key ([rule II](../CONSTITUTION.md#ii-the-lookout-needs-charts-and-reaches-other-modules-only-through-their-commands), [nautilus-bridge ADR 0036](https://github.com/manuelstolze/nautilus-bridge/blob/main/docs/adr/0036-the-bridge-and-the-lookout-call-each-other-through-their-commands.md)). The Bridge's default harness applies.
 
 The view uses its own fixed palette based on gruvbox dark ([ADR 0004](adr/0004-the-view-uses-its-own-palette.md)). It writes 24-bit colours when `COLORTERM` is `truecolor` or `24bit`, the 256 colours when `TERM` contains `256color`, and the 16 ANSI colours otherwise. With `NO_COLOR`, pills show their label in brackets, such as `[ready 9]`; the selected row starts with `>`; the stacked bar uses `█`, `▓`, and `░`; and the view writes no escape sequences for colours or styles.
 
@@ -168,6 +172,7 @@ Prints `lookout <version>`, or `{"module": "lookout", "version": "<version>"}` w
 | Variable | Effect |
 | --- | --- |
 | `NAUTILUS_CHARTS` | Runs `bin/charts.js` from this Charts checkout with Node instead of `charts` on `PATH`. |
+| `NAUTILUS_BRIDGE` | Runs `bin/bridge.js` from this Bridge checkout with Node instead of `bridge` on `PATH`, for the fix key of `lookout view`. |
 | `XDG_STATE_HOME` | The base of the state folder; the default is `~/.local/state`. |
 | `NO_COLOR` | Prints `yes` and `no` instead of `✓` and `✗`, and turns off the colours and styles of `lookout view`. |
 | `COLORTERM`, `TERM` | The colour depth of `lookout view`: 24-bit, 256, or 16 colours. |
