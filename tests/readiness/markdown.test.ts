@@ -8,7 +8,7 @@ describe("Markdown helpers", () => {
       "See [the docs](docs/missing.md) and [rules](./CONTRIBUTING.md#branches).",
       "Visit [site](https://example.test), write [mail](mailto:a@example.test), or jump [here](#top).",
       "![logo](brand/logo.svg \"Logo\")",
-      "`[not a link](inline.md)`",
+      "`[not a link](inline.md)` and ``- [nor this](double.md): with a `tick` ``",
       "```",
       "[not a link](fenced.md)",
       "```",

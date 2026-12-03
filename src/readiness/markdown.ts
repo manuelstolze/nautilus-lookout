@@ -21,7 +21,7 @@ function proseLines(text: string): string[] {
       fenced = !fenced;
       continue;
     }
-    if (!fenced) lines.push(line.replace(/`[^`]*`/g, (span) => " ".repeat(span.length)));
+    if (!fenced) lines.push(line.replace(/(`+).*?\1/g, (span) => " ".repeat(span.length)));
   }
   return lines;
 }
