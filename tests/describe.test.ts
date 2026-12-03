@@ -73,7 +73,10 @@ describe("describe --json", () => {
     }
     const check = description.commands.find(({ name }) => name === "check");
     assert.deepEqual(check?.errors, ["usage", "external", "module-version-unsupported", "unknown-repository", "no-report"]);
-    assert.deepEqual(Object.keys(check?.output.fields ?? {}), ["checked_at", "totals", "repositories", "repositories[].checked_at", "row"]);
+    assert.deepEqual(Object.keys(check?.output.fields ?? {}), [
+      "checked_at", "totals", "repositories", "repositories[].status", "repositories[].profile", "repositories[].total",
+      "repositories[].guidance_tokens", "repositories[].checked_at", "row",
+    ]);
   });
 
   test("lists every error code, for Charts missing, Charts version, and usage, each with exit code 1", () => {
@@ -128,16 +131,29 @@ describe("describe --json", () => {
     assert.ok(suggest.arguments?.id);
     assert.deepEqual(Object.keys(suggest.options.properties), ["json"]);
     assert.deepEqual(Object.keys(suggest.output.fields), [
-      "id", "status", "passed", "total", "checked_at", "reason", "missing",
-      "facts.guidance", "facts.scripts", "facts.languages", "facts.charts", "report_updated",
+      "id", "status", "profile", "passed", "total", "guidance_tokens", "checked_at", "reason", "missing",
+      "facts.guidance", "facts.scripts", "facts.languages", "facts.profile", "facts.tokens", "facts.charts", "report_updated",
     ]);
     assert.deepEqual(suggest.errors, ["usage", "external", "module-version-unsupported", "unknown-repository"]);
   });
 
-  test("--version --json reports 1.3.1, a patch increase over 1.3.0", () => {
+  test("lists the three readiness statuses, profile, guidance_tokens, and the five totals keys", () => {
+    const description = JSON.parse(run(["describe", "--json"]).stdout) as Described;
+    for (const name of ["check", "show"]) {
+      const fields = description.commands.find((command) => command.name === name)?.output.fields ?? {};
+      const status = fields["repositories[].status"] ?? "";
+      for (const value of ["fully ready", "ready", "not ready", "check failed", "not checked"]) assert.match(status, new RegExp(value), name);
+      assert.ok(fields["repositories[].profile"], name);
+      assert.ok(fields["repositories[].guidance_tokens"], name);
+      assert.match(fields.totals ?? "", /fully_ready, ready, not_ready, check_failed, not_checked/, name);
+      assert.doesNotMatch(JSON.stringify(fields), /partly|CONSTITUTION/, name);
+    }
+  });
+
+  test("--version --json reports 2.0.0, a major increase over 1.3.1", () => {
     const result = run(["--version", "--json"]);
     assert.equal(result.status, 0, result.stderr);
-    assert.deepEqual(JSON.parse(result.stdout), { module: "lookout", version: "1.3.1" });
+    assert.deepEqual(JSON.parse(result.stdout), { module: "lookout", version: "2.0.0" });
   });
 });
 

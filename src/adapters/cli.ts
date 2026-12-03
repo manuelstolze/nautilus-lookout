@@ -32,8 +32,12 @@ function optionsSchema(properties: Record<string, JsonSchema> = {}): JsonSchema 
 
 const REPORT_FIELDS = {
   checked_at: "when the last full check ran, as an ISO 8601 time",
-  totals: "the number of repositories per status: ready, partly_ready, not_ready, check_failed, not_checked",
-  repositories: "per repository: id, status, passed, total, checks (name, kind, passed), a reason when not read, and checked_at",
+  totals: "the number of repositories per status: fully_ready, ready, not_ready, check_failed, not_checked",
+  repositories: "per repository: id, status, profile, passed, total, checks (name, kind, passed), guidance_tokens, a reason when not read, and checked_at",
+  "repositories[].status": "fully ready, ready, not ready, check failed, or not checked: not ready when a required check fails, ready when only recommended checks fail, fully ready when every check passes",
+  "repositories[].profile": "code, infra, or config, from the repository's Charts tags; it decides which checks apply and their kinds",
+  "repositories[].total": "the number of checks that apply in the profile; checks lists only those",
+  "repositories[].guidance_tokens": "the estimated startup guidance tokens, characters ÷ 4; null when the repository was not read",
   "repositories[].checked_at": "when the row was checked, as an ISO 8601 time; a full check gives every row the report's checked_at",
 };
 
@@ -65,15 +69,19 @@ export const COMMANDS: CommandSpec[] = [
       type: "object",
       fields: {
         id: "the repository ID",
-        status: "the readiness status: ready, partly ready, not ready, check failed, or not checked",
-        passed: "how many of the six checks pass",
-        total: "the number of checks, 6",
+        status: "the readiness status: fully ready, ready, not ready, check failed, or not checked",
+        profile: "the profile from the repository's Charts tags: code, infra, or config",
+        passed: "how many of the applicable checks pass",
+        total: "the number of checks that apply in the profile",
+        guidance_tokens: "the estimated startup guidance tokens; null when the repository was not read",
         checked_at: "when the repository was read, as an ISO 8601 time",
         reason: "only when the repository could not be read: why; missing and facts are then left out",
-        missing: "every failed check, required ones first: check, kind (required or recommended), path, and hint; empty when all pass",
+        missing: "every failed check, required ones first: check, kind (required or recommended), path, hint, and details such as broken links or the commands found; empty when all pass",
         "facts.guidance": "files: the root guidance files that exist and are not empty; adr_files: the number of files in docs/adr/; docs: the Markdown files directly under docs/",
         "facts.scripts": "the script names from package.json, the target names from Makefile, and the recipe names from justfile, keyed by file; a missing source is left out",
         "facts.languages": "top: the top five languages by file count, as language and files, without node_modules/, vendor/, dist/, build/, .git/, or files without an extension; partial: true when the tree was cut at 100,000 paths",
+        "facts.profile": "the profile: code, infra, or config",
+        "facts.tokens": "the startup guidance tokens split into root, imports, nested, and skills, with total, budget, and ceiling",
         "facts.charts": "description, system, tags, and depends-on from charts show",
         report_updated: "true when the saved report's row was replaced; false when no report is saved, which also prints a note",
       },
