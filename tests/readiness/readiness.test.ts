@@ -3,6 +3,7 @@ import { mkdtemp, mkdir, readdir, rm, writeFile } from "node:fs/promises";
 import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fakeTreeGit } from "./fake-git.ts";
 import test from "node:test";
 import { readReadiness } from "../../src/readiness/readiness-file.ts";
 import { stateDirectory } from "../../src/readiness/state.ts";
@@ -66,20 +67,7 @@ function chartsRunner(): Runner {
 }
 
 function successfulGit(): GitRunner {
-  const rootTree = rootPaths.filter((path) => readyFiles[path] !== undefined)
-    .map((path) => `100644 blob ${"a".repeat(40)}\t${path}\0`).join("");
-  return async (_command, args) => {
-    if (args[0] === "ls-tree" && args.includes("docs/adr/")) {
-      return { code: 0, stdout: "", stderr: "" };
-    }
-    if (args[0] === "ls-tree") return { code: 0, stdout: rootTree, stderr: "" };
-    if (args[0] === "cat-file") {
-      const object = args.at(-1) ?? "";
-      const path = object.slice(object.indexOf(":") + 1);
-      return { code: 0, stdout: readyFiles[path] ?? "", stderr: "" };
-    }
-    return { code: 0, stdout: "", stderr: "" };
-  };
+  return fakeTreeGit(Object.fromEntries(rootPaths.flatMap((path) => readyFiles[path] === undefined ? [] : [[path, readyFiles[path]]])));
 }
 
 function failingGit(): GitRunner {

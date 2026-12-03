@@ -109,7 +109,7 @@ describe("RepoView", () => {
     assert.equal(memory.partial, true);
 
     const fakeGit: GitRunner = async (_command, args) => {
-      if (args.includes("-r") && !args.includes("--")) return { code: 0, stdout: `${paths.join("\0")}\0`, stderr: "" };
+      if (args.includes("ls-tree")) return { code: 0, stdout: paths.map((path) => `100644 blob ${"a".repeat(40)}\t${path}\0`).join(""), stderr: "" };
       return { code: 0, stdout: "", stderr: "" };
     };
     const outcome = await readRepositoryWith(
@@ -120,7 +120,7 @@ describe("RepoView", () => {
     assert.deepEqual(outcome.inspected, { count: TREE_PATH_LIMIT, partial: true });
     const small = await readRepositoryWith(
       { id: "small", local_path: "/work/small", local_path_status: "ok", "default-branch": "main" },
-      { git: async () => ({ code: 0, stdout: "a.ts\0", stderr: "" }) },
+      { git: async () => ({ code: 0, stdout: `100644 blob ${"a".repeat(40)}\ta.ts\0`, stderr: "" }) },
       async (view) => view.partial,
     );
     assert.equal(small.inspected, false);
@@ -137,7 +137,7 @@ describe("RepoView", () => {
             ? { code: 128, stdout: "", stderr: "fatal: server does not support filter\n" }
             : { code: 0, stdout: "", stderr: "" };
         }
-        if (args.includes("--name-only") && !args.includes("--")) return { code: 0, stdout: "README.md\0", stderr: "" };
+        if (args[0] === "ls-tree") return { code: 0, stdout: `100644 blob ${"a".repeat(40)}\tREADME.md\0`, stderr: "" };
         return { code: 0, stdout: "", stderr: "" };
       };
       const outcome = await readRepositoryWith(

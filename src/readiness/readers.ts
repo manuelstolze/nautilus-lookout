@@ -3,18 +3,8 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { CommandResult, JsonRecord } from "./types.ts";
-import type { RepositoryContents, RepositoryReadResult } from "./checks.ts";
-import { READ_BYTE_LIMIT, repoView, type RepoView } from "./repo-view.ts";
+import { READ_BYTE_LIMIT, repoView, type RepoView, type TreeEntry } from "./repo-view.ts";
 
-const ROOT_FILES = [
-  "README.md",
-  "CONTRIBUTING.md",
-  "AGENTS.md",
-  "CLAUDE.md",
-  "GLOSSARY.md",
-  "GLOSSARY-MAP.md",
-  "CONSTITUTION.md",
-] as const;
 const TIMEOUT_MS = 60_000;
 export const MAX_CONCURRENT_REPOSITORIES = 4;
 
@@ -74,50 +64,41 @@ function withinDeadline(git: GitRunner, deadline: number): GitRunner {
   });
 }
 
-function blobNames(output: string): string[] {
+/** The blob and link entries of `git ls-tree -r -z` output, with their modes; submodules are left out. */
+export function treeEntries(output: string): TreeEntry[] {
   return output.split("\0").filter(Boolean).flatMap((entry) => {
     const separator = entry.indexOf("\t");
     if (separator < 0) return [];
-    const type = entry.slice(0, separator).trim().split(/\s+/)[1];
-    return type === "blob" ? [entry.slice(separator + 1)] : [];
+    const [mode, type] = entry.slice(0, separator).trim().split(/\s+/);
+    return type === "blob" && mode ? [{ path: entry.slice(separator + 1), mode }] : [];
   });
 }
 
-async function readContents(
-  ref: string,
-  gitArgs: (args: string[]) => string[],
-  options: GitOptions,
-  git: GitRunner,
-): Promise<RepositoryContents> {
-  const root = await git("git", gitArgs(["ls-tree", "-z", ref, "--", ...ROOT_FILES]), options);
-  if (root.code !== 0) throw new Error(failureReason(root));
-  const adr = await git("git", gitArgs(["ls-tree", "-r", "-z", "--name-only", ref, "--", "docs/adr/"]), options);
-  if (adr.code !== 0) throw new Error(failureReason(adr));
-
-  const files = new Map<string, string>();
-  for (const path of blobNames(root.stdout)) {
-    const content = await git("git", gitArgs(["cat-file", "-p", `${ref}:${path}`]), options);
-    if (content.code !== 0) throw new Error(failureReason(content));
-    files.set(path, content.stdout);
-  }
-  const adrFiles = adr.stdout.split("\0").filter(Boolean);
-  return { files, adrFiles };
-}
-
-/** A view of `ref`'s whole tree that reads single files on demand, so a blob-less clone fetches only those. */
+/**
+ * A view of `ref`'s whole tree, with each path's mode, that reads single files on demand, so a
+ * blob-less clone fetches only those (ADR 0005).
+ */
 async function gitRepoView(
   ref: string,
   gitArgs: (args: string[]) => string[],
   options: GitOptions,
   git: GitRunner,
 ): Promise<RepoView> {
-  const tree = await git("git", gitArgs(["ls-tree", "-r", "-z", "--name-only", ref]), options);
+  const tree = await git("git", gitArgs(["ls-tree", "-r", "-z", ref]), options);
   if (tree.code !== 0) throw new Error(failureReason(tree));
-  return repoView(tree.stdout.split("\0").filter(Boolean), async (path) => {
-    const size = await git("git", gitArgs(["cat-file", "-s", `${ref}:${path}`]), options);
-    if (size.code !== 0 || Number(size.stdout.trim()) > READ_BYTE_LIMIT) return undefined;
-    const content = await git("git", gitArgs(["cat-file", "-p", `${ref}:${path}`]), options);
-    return content.code === 0 ? content.stdout : undefined;
+  const size = async (path: string): Promise<number | undefined> => {
+    const result = await git("git", gitArgs(["cat-file", "-s", `${ref}:${path}`]), options);
+    const bytes = Number(result.stdout.trim());
+    return result.code === 0 && Number.isSafeInteger(bytes) ? bytes : undefined;
+  };
+  return repoView(treeEntries(tree.stdout), {
+    size,
+    read: async (path) => {
+      const bytes = await size(path);
+      if (bytes === undefined || bytes > READ_BYTE_LIMIT) return undefined;
+      const content = await git("git", gitArgs(["cat-file", "-p", `${ref}:${path}`]), options);
+      return content.code === 0 ? content.stdout : undefined;
+    },
   });
 }
 
@@ -134,24 +115,26 @@ function checkFailed(reason: string): RepositoryReadResult {
   return { kind: "check failed", reason };
 }
 
+/** How a repository read went; a read repository is looked at through `Inspect` while it can be read. */
+export type RepositoryReadResult =
+  | { kind: "read" }
+  | { kind: "check failed" | "not checked"; reason: string };
+
 /** Looks at a read repository's default branch while it can still be read, before a temporary clone is removed. */
 export type Inspect<T> = (view: RepoView) => Promise<T>;
 
 /** A read result, and what `inspect` returned when the repository was read. */
 export type InspectedRead<T> = { read: RepositoryReadResult; inspected?: T };
 
-export async function readRepository(entry: JsonRecord, dependencies: ReaderDependencies = {}): Promise<RepositoryReadResult> {
-  return (await readRepositoryWith(entry, dependencies)).read;
-}
-
 /**
- * Reads one repository as `readRepository` does and, when it was read, passes `inspect` a view of the
- * same default branch. A failed inspection makes the read `check failed`.
+ * Reads one repository's default branch, through a temporary clone or the local default-branch ref,
+ * and passes `inspect` a view of it. `check` and `suggest` both read through here (ADR 0005). A failed
+ * inspection makes the read `check failed`.
  */
 export async function readRepositoryWith<T>(
   entry: JsonRecord,
-  dependencies: ReaderDependencies = {},
-  inspect?: Inspect<T>,
+  dependencies: ReaderDependencies,
+  inspect: Inspect<T>,
 ): Promise<InspectedRead<T>> {
   const git = dependencies.git ?? runCommand;
   const environment = gitEnvironment(dependencies.environment ?? process.env);
@@ -183,9 +166,8 @@ export async function readRepositoryWith<T>(
       } else {
         const options = { cwd: clonePath, timeoutMs: TIMEOUT_MS, env: environment };
         const same = (commandArgs: string[]) => commandArgs;
-        const contents = await readContents("HEAD", same, options, boundedGit);
-        const inspected = inspect ? await inspect(await gitRepoView("HEAD", same, options, boundedGit)) : undefined;
-        outcome = { read: { kind: "read", contents }, ...(inspect ? { inspected } : {}) };
+        const inspected = await inspect(await gitRepoView("HEAD", same, options, boundedGit));
+        outcome = { read: { kind: "read" }, inspected };
       }
     } catch (error) {
       outcome = { read: checkFailed(error instanceof Error ? error.message : String(error)) };
@@ -217,19 +199,20 @@ export async function readRepositoryWith<T>(
     const boundedGit = withinDeadline(git, Date.now() + TIMEOUT_MS);
     const local = (args: string[]) => ["-C", localPath, ...args];
     const options = { timeoutMs: TIMEOUT_MS, env: environment };
-    const contents = await readContents(ref, local, options, boundedGit);
-    const inspected = inspect ? await inspect(await gitRepoView(ref, local, options, boundedGit)) : undefined;
-    return { read: { kind: "read", contents }, ...(inspect ? { inspected } : {}) };
+    const inspected = await inspect(await gitRepoView(ref, local, options, boundedGit));
+    return { read: { kind: "read" }, inspected };
   } catch (error) {
     return { read: checkFailed(error instanceof Error ? error.message : String(error)) };
   }
 }
 
-export async function readRepositories(
+/** Reads and inspects the given entries, at most MAX_CONCURRENT_REPOSITORIES at a time, in their order. */
+export async function readRepositories<T>(
   entries: readonly JsonRecord[],
-  dependencies: ReaderDependencies = {},
-): Promise<RepositoryReadResult[]> {
-  const results = new Array<RepositoryReadResult>(entries.length);
+  dependencies: ReaderDependencies,
+  inspect: Inspect<T>,
+): Promise<InspectedRead<T>[]> {
+  const results = new Array<InspectedRead<T>>(entries.length);
   let next = 0;
   const workerCount = Math.min(MAX_CONCURRENT_REPOSITORIES, entries.length);
   await Promise.all(Array.from({ length: workerCount }, async () => {
@@ -237,7 +220,7 @@ export async function readRepositories(
       const index = next;
       next += 1;
       if (index >= entries.length) return;
-      results[index] = await readRepository(entries[index], dependencies);
+      results[index] = await readRepositoryWith(entries[index], dependencies, inspect);
     }
   }));
   return results;

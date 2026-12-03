@@ -13,32 +13,10 @@ import { missingChecks, NO_SAVED_REPORT_NOTE } from "../../src/readiness/suggest
 import type { Environment } from "../../src/readiness/types.ts";
 import { fixHint as viewHint } from "../../src/view/model.ts";
 import { chartsRunner, writeFakeCharts, type Catalogs } from "./fake-charts.ts";
+import { fakeTreeGit } from "../readiness/fake-git.ts";
 
 /** A Git that serves `files` as the default branch of any clone or local ref. */
-function treeGit(files: Record<string, string>): GitRunner {
-  return async (_command, rawArgs) => {
-    const args = rawArgs[0] === "-C" ? rawArgs.slice(2) : rawArgs;
-    const paths = Object.keys(files);
-    const ok = (stdout: string) => ({ code: 0, stdout, stderr: "" });
-    if (args[0] === "clone") return ok("");
-    if (args[0] === "ls-tree" && args.includes("--name-only")) {
-      const separator = args.indexOf("--");
-      const prefixes = separator < 0 ? [""] : args.slice(separator + 1);
-      return ok(paths.filter((path) => prefixes.some((prefix) => path.startsWith(prefix))).map((path) => `${path}\0`).join(""));
-    }
-    if (args[0] === "ls-tree") {
-      const wanted = args.slice(args.indexOf("--") + 1);
-      return ok(paths.filter((path) => wanted.includes(path)).map((path) => `100644 blob ${"a".repeat(40)}\t${path}\0`).join(""));
-    }
-    if (args[0] === "cat-file") {
-      const object = args.at(-1) ?? "";
-      const path = object.slice(object.indexOf(":") + 1);
-      if (!Object.hasOwn(files, path)) return { code: 128, stdout: "", stderr: "fatal: not a valid object name" };
-      return ok(args[1] === "-s" ? `${Buffer.byteLength(files[path] ?? "")}\n` : files[path] ?? "");
-    }
-    return ok("");
-  };
-}
+const treeGit = (files: Record<string, string>): GitRunner => fakeTreeGit(files);
 
 const ALL_SIX: Record<string, string> = {
   "README.md": "Readme\n",

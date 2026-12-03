@@ -1,6 +1,7 @@
 import { READINESS_CHECK_NAMES } from "./readiness-file.ts";
 import type { CheckKind, ReadinessCheck, ReadinessStatus } from "./readiness-file.ts";
 export type { CheckKind, ReadinessCheck, ReadinessStatus } from "./readiness-file.ts";
+import type { RepoView } from "./repo-view.ts";
 export type RepositoryContents = {
   files: ReadonlyMap<string, string>;
   adrFiles: readonly string[];
@@ -34,6 +35,18 @@ const checkInputs: readonly CheckInput[] = [
   { name: READINESS_CHECK_NAMES[4], kind: "recommended", passed: ({ adrFiles }) => adrFiles.length > 0 },
   { name: READINESS_CHECK_NAMES[5], kind: "recommended", passed: ({ files }) => nonEmpty(files, "CONSTITUTION.md") },
 ];
+
+const ROOT_FILES = ["README.md", "CONTRIBUTING.md", "AGENTS.md", "CLAUDE.md", "GLOSSARY.md", "GLOSSARY-MAP.md", "CONSTITUTION.md"];
+
+/** The root files and ADR files the checks look at, read through the view. */
+export async function contentsOf(view: RepoView): Promise<RepositoryContents> {
+  const files = new Map<string, string>();
+  for (const path of ROOT_FILES) {
+    const text = await view.read(path);
+    if (text !== undefined) files.set(path, text);
+  }
+  return { files, adrFiles: view.list().filter((path) => path.startsWith("docs/adr/")) };
+}
 
 function nonEmpty(files: ReadonlyMap<string, string>, name: string): boolean {
   return (files.get(name) ?? "").trim().length > 0;

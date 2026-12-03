@@ -8,6 +8,7 @@ import { runCli, type CliDependencies } from "../../src/adapters/cli.ts";
 import type { GitRunner } from "../../src/readiness/readers.ts";
 import type { Environment } from "../../src/readiness/types.ts";
 import { chartsRunner, writeFakeCharts, type Catalogs } from "./fake-charts.ts";
+import { fakeTreeGit } from "../readiness/fake-git.ts";
 
 const readyFiles: Record<string, string> = {
   "README.md": "Project README\n",
@@ -16,18 +17,7 @@ const readyFiles: Record<string, string> = {
 };
 
 /** A Git that reads `readyFiles` from any clone. */
-const readyGit: GitRunner = async (_command, args) => {
-  if (args[0] === "ls-tree" && args.includes("docs/adr/")) return { code: 0, stdout: "", stderr: "" };
-  if (args[0] === "ls-tree") {
-    const tree = Object.keys(readyFiles).map((path) => `100644 blob ${"a".repeat(40)}\t${path}\0`).join("");
-    return { code: 0, stdout: tree, stderr: "" };
-  }
-  if (args[0] === "cat-file") {
-    const object = args.at(-1) ?? "";
-    return { code: 0, stdout: readyFiles[object.slice(object.indexOf(":") + 1)] ?? "", stderr: "" };
-  }
-  return { code: 0, stdout: "", stderr: "" };
-};
+const readyGit: GitRunner = fakeTreeGit(readyFiles);
 
 type Run = { code: number; stdout: string; stderr: string; state: string };
 

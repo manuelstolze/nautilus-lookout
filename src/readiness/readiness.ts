@@ -13,8 +13,8 @@ import { locateCharts } from "./modules.ts";
 import { stateDirectory as defaultStateDirectory } from "./state.ts";
 import { checkModuleVersion, MODULE_VERSION_RANGES } from "./versions.ts";
 import type { Environment, JsonRecord, ModuleLocation, Runner } from "./types.ts";
-import { checkReadiness } from "./checks.ts";
-import { readRepositories, readRepositoryWith, type Inspect, type ReaderDependencies } from "./readers.ts";
+import { checkReadiness, contentsOf, type RepositoryContents, type RepositoryReadResult } from "./checks.ts";
+import { readRepositories, readRepositoryWith, type InspectedRead, type Inspect, type ReaderDependencies } from "./readers.ts";
 
 export const READINESS_OPTIONS = ["--json", "--help", "-h"] as const;
 
@@ -175,10 +175,19 @@ export async function checkRepository<T = never>(
   dependencies: ReadinessDependencies,
   inspect?: Inspect<T>,
 ): Promise<{ row: ReadinessRepository; inspected?: T }> {
-  const { read, inspected } = await readRepositoryWith(entry, dependencies.readers, inspect);
+  const outcome = await readRepositoryWith(entry, dependencies.readers ?? {}, async (view) => ({
+    contents: await contentsOf(view),
+    inspected: inspect ? await inspect(view) : undefined,
+  }));
   const checkedAt = (dependencies.now ?? (() => new Date()))().toISOString();
-  const row = { id: entry.id as string, ...checkReadiness(read), checked_at: checkedAt };
+  const row = { id: entry.id as string, ...checkReadiness(readResult(outcome)), checked_at: checkedAt };
+  const inspected = outcome.inspected?.inspected;
   return inspected === undefined ? { row } : { row, inspected };
+}
+
+function readResult(outcome: InspectedRead<{ contents: RepositoryContents }>): RepositoryReadResult {
+  if (outcome.read.kind !== "read") return outcome.read;
+  return { kind: "read", contents: outcome.inspected?.contents ?? { files: new Map(), adrFiles: [] } };
 }
 
 /** Reads and checks the given Charts entries; every row carries the time the reads ended. */
@@ -186,12 +195,12 @@ async function checkEntries(
   entries: JsonRecord[],
   dependencies: ReadinessDependencies,
 ): Promise<{ checkedAt: string; repositories: ReadinessRepository[] }> {
-  const reads = await readRepositories(entries, dependencies.readers);
+  const reads = await readRepositories(entries, dependencies.readers ?? {}, async (view) => ({ contents: await contentsOf(view) }));
   const checkedAt = (dependencies.now ?? (() => new Date()))().toISOString();
   const repositories = entries.map((entry, index) => {
     const read = reads[index];
     if (!read) throw new Error(`No repository read result for ${String(entry.id)}`);
-    return { id: entry.id as string, ...checkReadiness(read), checked_at: checkedAt };
+    return { id: entry.id as string, ...checkReadiness(readResult(read)), checked_at: checkedAt };
   });
   return { checkedAt, repositories };
 }
