@@ -1,18 +1,18 @@
 <!--
 Sync Impact Report
 
-1.1.0 (2026-12-02)
-- Version: 1.0.0 → 1.1.0
-- Changed rules (NLK-0005, approved by the change owner on 2026-11-27):
-  II. adds that the Lookout works without the Bridge and then hides the fix key.
-  IV. adds that, on the change owner's key press in `lookout view`, the Lookout may ask the Bridge to open a specify session.
-- Affected guidance: `GLOSSARY.md`, `README.md`, and `docs/structure.md`.
+1.1.1 (2026-12-03)
+- Version: 1.1.0 → 1.1.1
+- Changed rules (NLK-0006, approved by the change owner on 2026-12-02):
+  II. cites Bridge ADR 0002 as a link; the rule's meaning is unchanged.
+  Governance. names the module owner, instead of the repository owner, as the approver of rule changes; the same person approves.
+- Affected guidance: `GLOSSARY.md`.
 - Open follow-up: none.
 -->
 
 # nautilus-lookout Constitution
 
-Version 1.1.0
+Version 1.1.1
 
 These are the mandatory rules for the Lookout. They bind every change to this repository and every agent that works in it. Other guidance in this repository links to these rules instead of repeating them. Conventions, such as branch names, commit messages, and checks, are in [CONTRIBUTING.md](CONTRIBUTING.md).
 
@@ -24,7 +24,7 @@ The Lookout checks the agent readiness of the repositories that Charts lists. It
 
 ### II. The Lookout needs Charts and reaches other modules only through their commands
 
-The Lookout is a workflow module: it needs Charts, and it cannot check anything without it ([ADR 0001](docs/adr/0001-agent-readiness-is-its-own-workflow-module.md), nautilus-bridge ADR 0002). It reaches Charts, and any other module, only through that module's command, with text in and out and `--json`. It reads no other module's files. It checks a module's version before it relies on it. The Lookout works without the Bridge: when `bridge` is missing or its version is unsupported, `lookout view` hides the fix key ([nautilus-bridge ADR 0036](https://github.com/manuelstolze/nautilus-bridge/blob/main/docs/adr/0036-the-bridge-and-the-lookout-call-each-other-through-their-commands.md)).
+The Lookout is a workflow module: it needs Charts, and it cannot check anything without it ([ADR 0001](docs/adr/0001-agent-readiness-is-its-own-workflow-module.md), [Bridge ADR 0002](https://github.com/manuelstolze/nautilus-bridge/blob/main/docs/adr/0002-only-workflow-modules-call-other-modules.md)). It reaches Charts, and any other module, only through that module's command, with text in and out and `--json`. It reads no other module's files. It checks a module's version before it relies on it. The Lookout works without the Bridge: when `bridge` is missing or its version is unsupported, `lookout view` hides the fix key ([nautilus-bridge ADR 0036](https://github.com/manuelstolze/nautilus-bridge/blob/main/docs/adr/0036-the-bridge-and-the-lookout-call-each-other-through-their-commands.md)).
 
 ### III. The Lookout alone defines and writes its report
 
@@ -51,4 +51,4 @@ Work that belongs to another module goes to that module.
 
 - This file is the only source of the Lookout's mandatory rules. Other documents and skills link to a rule instead of copying it.
 - A rule that comes from an architecture decision names its ADR. The ADR keeps the reasons and the rejected options.
-- Change these rules only through the `update-constitution` skill and with the repository owner's explicit approval. That skill sets the version and adds a Sync Impact Report at the top of this file.
+- Change these rules only through the `update-constitution` skill and with the module owner's explicit approval. That skill sets the version and adds a Sync Impact Report at the top of this file.

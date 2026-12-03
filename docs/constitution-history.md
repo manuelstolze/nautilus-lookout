@@ -1,10 +1,18 @@
 # Constitution history
 
-This file holds the Sync Impact Reports of [CONSTITUTION.md](../CONSTITUTION.md), newest first. The constitution keeps only its newest report at its top. The `update-constitution` skill moves the previous report here when it adds a new one; the first version is recorded here from the start.
+This file holds the earlier Sync Impact Reports of [CONSTITUTION.md](../CONSTITUTION.md), newest first. The constitution keeps only its newest report. The `update-constitution` skill moves the previous report here when it adds a new one.
 
 Each open follow-up ends with `(open)`, or with `(closed: <change or document>)` naming what closed it. A report with no follow-up has no marker. A later change that resolves an open follow-up marks it closed.
 
 ```text
+1.1.0 (2026-12-02)
+- Version: 1.0.0 → 1.1.0
+- Changed rules (NLK-0005, approved by the change owner on 2026-11-27):
+  II. adds that the Lookout works without the Bridge and then hides the fix key.
+  IV. adds that, on the change owner's key press in `lookout view`, the Lookout may ask the Bridge to open a specify session.
+- Affected guidance: `GLOSSARY.md`, `README.md`, and `docs/structure.md`.
+- Open follow-up: none.
+
 1.0.0 (2026-11-28)
 - Version: none → 1.0.0
 - Changed rules: added rules I to IV for the new Lookout module (NLK-0001).
@@ -14,5 +22,5 @@ Each open follow-up ends with `(open)`, or with `(closed: <change or document>)`
   IV. The Lookout stays within its responsibilities.
 - Affected guidance: README.md, CONTRIBUTING.md, GLOSSARY.md, docs/structure.md, and docs/adr/.
 - Open follow-up: the Bridge's constitution (rule IV) and ADR 0019 still give agent
-  readiness to the Bridge; the later Bridge change amends them. (open)
+  readiness to the Bridge; the later Bridge change amends them. (closed: NBR-0103)
 ```
