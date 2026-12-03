@@ -9,7 +9,7 @@ bin/lookout.js          the `lookout` command: checks the Node version, then loa
 scripts/lookout.ts      the composition root: reads package.json, wires the process runner, environment, and home folder
 scripts/tag-version.mjs tags main with v<version> from package.json; run by .github/workflows/tag-version.yml
 src/adapters/cli.ts     the command line: the command table, dispatch, show, view, describe, and --version
-src/readiness/          the readiness check, copied from the Bridge
+src/readiness/          the readiness check, which came from the Bridge
   readiness.ts          `check` and `check <id>`: finds and version-checks Charts, reads, checks, saves, and prints the report or the row
   suggest.ts            `suggest <id>`: re-checks one repository through the `check <id>` path, updates its row, and prints the failed checks with hints and facts
   checks.ts             the six readiness checks and the status rules
@@ -23,14 +23,22 @@ src/readiness/          the readiness check, copied from the Bridge
   versions.ts           the supported ranges, Charts ^3.0 and Bridge ^3.1, and the version check
   state.ts              the state folder, nautilus-lookout/
   errors.ts             the error codes; every error exits with code 1
-src/view/               `lookout view`, ported from the Bridge viewer's readiness screen
+  json.ts               JSON helpers: reading a JSON object and parsing a module's --json output
+  types.ts              the shared types: the environment, command results, the runner, and module locations
+src/view/               `lookout view`, ported from the former Bridge readiness screen
   app.ts                the terminal session: the terminal check, the 2-second poll, the keys, the check and fix children, and the shutdown
   model.ts              the pure state: rows, labels, fix hints from hints.ts, filters, selection, row age, layout choice, and keys
   draw.ts               the screen's surfaces and status bar, and the Ink elements that draw them
   check.ts              runs `lookout check [<id>] --json` as one child at a time
   fix.ts                runs `bridge specify <id> --readiness --json` for the fix key, apart from the check child
-  ui/                   the palette (ADR 0004), text helpers, and the styled parts drawn with Ink (ADR 0003)
-tests/                  node:test tests; tests/readiness/ and tests/view/ hold the tests carried over from the Bridge
+  ui/palette.ts         the view's fixed palette and its colour depths (ADR 0004)
+  ui/style.ts           the text of the shared parts: pills, strips, the selected row, the stacked bar, and the status bar
+  ui/parts.ts           the shared parts drawn with Ink (ADR 0003)
+  ui/text.ts            text helpers: widths in code points, cutting with `…`, and padding
+tests/                  node:test tests
+  adapters/             command tests through the CLI, with a fake Charts checkout
+  readiness/            tests of the checks, readers, facts, modules, and report file, partly carried over from the Bridge
+  view/                 tests of the view's model, drawing, children, and terminal session, partly carried over from the Bridge
 docs/adr/               architecture decision records
 brand/                  the shared Nautilus brand and the Lookout icon
 .agents/skills/         the shared engineering skills; .claude/skills/ links to them
@@ -38,22 +46,13 @@ brand/                  the shared Nautilus brand and the Lookout icon
 
 ## Commands
 
-Every command takes `--json`, which may stand anywhere. Errors go to standard error as text, or to standard output as `{"error": {"code", "message", "details"}}` with `--json`, and exit with code 1. `lookout describe --json` lists every command, option, output field, and error code.
+Every command takes `--json`, which may stand anywhere. Errors go to standard error as text, or to standard output as `{"error": {"code", "message", "details"}}` with `--json`, and exit with code 1. [Errors](#errors) lists the error codes. `lookout describe --json` lists every command, option, output field, and error code.
 
 ### `lookout check [<id>] [--json]`
 
 Reads every repository that Charts lists, across all catalogs, and runs the six readiness checks. A repository with a remote is read through a temporary shallow clone of its default branch; one without a remote through the default-branch ref of its usable local checkout; one with neither is `not checked`.
 
-| Check | Kind |
-| --- | --- |
-| `README.md` | required |
-| `CONTRIBUTING.md` | required |
-| `AGENTS.md` or `CLAUDE.md` | required |
-| `GLOSSARY.md` or `GLOSSARY-MAP.md` | recommended |
-| `docs/adr/` contains a file | recommended |
-| `CONSTITUTION.md` | recommended |
-
-A file passes when it is not empty on the default branch. The required checks give the status: `ready` when all pass, `partly ready` when some pass, and `not ready` when none pass. A repository that could not be read is `check failed`, and the report gives the reason.
+The six checks, why each one matters, and the status rules are in [the readiness checks](readiness.md#checks).
 
 The text output is one row per repository, then the totals:
 
@@ -118,7 +117,7 @@ Prints the saved report without checking, in the same text or JSON form as `chec
 
 ### `lookout view [--json]`
 
-Shows the saved report in the terminal, with the look and behaviour of the Bridge viewer's readiness screen. It needs an interactive terminal on standard input and output; without one, it prints `lookout view needs an interactive terminal`, or the `no-terminal` error with `--json`, and exits with code 1. It loads Ink only after that check.
+Shows the saved report in the terminal. It needs an interactive terminal on standard input and output; without one, it prints `lookout view needs an interactive terminal`, or the `no-terminal` error with `--json`, and exits with code 1. It loads Ink only after that check.
 
 The first row is the title, `Lookout · agent readiness`, and the last row is the status bar. From 100 columns, the screen shows the overview across the full width, and below it the repository list on the left and the selected repository's detail on the right. The left column is a third of the width and at least 44 columns. Below 100 columns, it shows the overview and the list, and `Enter` opens the selected repository's detail as a full screen.
 
@@ -166,6 +165,20 @@ Prints the module, its error codes, and its commands, with their options, output
 ### `lookout --version [--json]`
 
 Prints `lookout <version>`, or `{"module": "lookout", "version": "<version>"}` with `--json`. The version comes from `package.json`.
+
+## Errors
+
+Every error exits with code 1. With `--json`, the error goes to standard output as `{"error": {"code", "message", "details"}}`; without it, the message goes to standard error.
+
+| Code | Exit code | When |
+| --- | --- | --- |
+| `usage` | 1 | The command, an argument, or an option is invalid, such as an unknown command or option, a missing `<id>`, or `--json` given twice. |
+| `external` | 1 | Charts is missing, or Charts, Git, or the state folder failed, such as an unreadable saved report. An error code from Charts that the Lookout does not know also becomes `external`. |
+| `module-version-unsupported` | 1 | The version of Charts is outside `^3.0`; `check` and `suggest` stop before they read a repository. |
+| `unsupported-runtime` | 1 | Node is older than the version that `package.json` requires, 26 or later; `bin/lookout.js` checks it before it loads the TypeScript files. |
+| `unknown-repository` | 1 | Charts lists no repository with the ID given to `check <id>` or `suggest <id>`. |
+| `no-report` | 1 | `check <id>` finds no saved report; run `lookout check` first. |
+| `no-terminal` | 1 | `lookout view` has no interactive terminal on standard input and output. |
 
 ## Environment
 

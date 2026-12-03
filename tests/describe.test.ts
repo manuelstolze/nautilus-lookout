@@ -134,10 +134,10 @@ describe("describe --json", () => {
     assert.deepEqual(suggest.errors, ["usage", "external", "module-version-unsupported", "unknown-repository"]);
   });
 
-  test("--version --json reports 1.3.0, a minor increase over 1.2.0", () => {
+  test("--version --json reports 1.3.1, a patch increase over 1.3.0", () => {
     const result = run(["--version", "--json"]);
     assert.equal(result.status, 0, result.stderr);
-    assert.deepEqual(JSON.parse(result.stdout), { module: "lookout", version: "1.3.0" });
+    assert.deepEqual(JSON.parse(result.stdout), { module: "lookout", version: "1.3.1" });
   });
 });
 

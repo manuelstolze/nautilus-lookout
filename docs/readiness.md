@@ -6,14 +6,14 @@
 
 The command checks these files at each repository's root. The `docs/adr/` check looks for at least one file in that folder.
 
-| Check | Kind |
-| --- | --- |
-| `README.md` exists and is not empty | Required |
-| `CONTRIBUTING.md` exists and is not empty | Required |
-| `AGENTS.md` or `CLAUDE.md` exists and is not empty | Required |
-| `GLOSSARY.md` or `GLOSSARY-MAP.md` exists and is not empty | Recommended |
-| `docs/adr/` contains at least one file | Recommended |
-| `CONSTITUTION.md` exists and is not empty | Recommended |
+| Check | Kind | Why |
+| --- | --- | --- |
+| `README.md` exists and is not empty | Required | It says what the repository is and how to run it. |
+| `CONTRIBUTING.md` exists and is not empty | Required | It holds the branch, commit, and check conventions an agent must follow. |
+| `AGENTS.md` or `CLAUDE.md` exists and is not empty | Required | It is the file that agent harnesses load first. |
+| `GLOSSARY.md` or `GLOSSARY-MAP.md` exists and is not empty | Recommended | It holds the shared terms, so agents use the domain's language. |
+| `docs/adr/` contains at least one file | Recommended | It records why decisions were made, so agents don't reverse them. |
+| `CONSTITUTION.md` exists and is not empty | Recommended | It holds the mandatory rules. |
 
 A checked repository is `ready` when all three required checks pass, `partly ready` when some but not all required checks pass, and `not ready` when no required checks pass. The three recommended checks affect the passed count but not the status. Each row shows the passed count out of six.
 
@@ -28,6 +28,10 @@ For an entry with a remote, the Lookout reads the default branch through a tempo
 For an entry without a remote, the Lookout reads the default-branch ref from the local checkout when Charts reports a usable local path and a default branch. A ref is Git's stored name for a branch. It does not fetch or check out a branch. Without a usable path or default branch, the result is `not checked` with a reason.
 
 A read error, such as a failed clone, gives `check failed` and the error reason. The command does not reuse an earlier result for that repository. [ADR 0002](adr/0002-read-repositories-through-temporary-shallow-clones.md) records why the Lookout reads repositories this way.
+
+Limits: the Lookout reads at most four repositories at once. Each repository read has one 60-second deadline that all of its Git commands share, from the clone or the first ref read to the last file read. A read that passes the deadline stops its Git command and gives `check failed` with a Git timeout as the reason.
+
+See also [`lookout suggest`](structure.md#lookout-suggest-id---json), which re-checks one repository and prints its fix hints and repository facts, and [`lookout view`](structure.md#lookout-view---json), which shows the saved report in the terminal.
 
 ## Output and stored result
 

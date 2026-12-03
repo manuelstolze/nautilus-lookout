@@ -69,7 +69,7 @@ Include exactly one matching emoji and type. Use `lookout` as the scope, or a na
 
 ## Readiness checks
 
-The checks, the statuses, and how repositories are read are in [docs/readiness.md](./docs/readiness.md). The readiness code in `src/readiness/` was copied from the Bridge. Until the Bridge removes `bridge readiness`, a fix to a check, a status, or a reader must go to both modules, so that both give the same results.
+The checks, the statuses, and how repositories are read are in [docs/readiness.md](./docs/readiness.md). The readiness code in `src/readiness/` came from the Bridge. Since Bridge 3.0.0 removed `bridge readiness` ([Bridge ADR 0035](https://github.com/manuelstolze/nautilus-bridge/blob/main/docs/adr/0035-agent-readiness-moves-to-the-lookout.md)), the Lookout alone maintains it.
 
 The Lookout writes nothing to the repositories it checks ([rule I](./CONSTITUTION.md#i-the-lookout-checks-repositories-and-writes-nothing-to-them)), and it reaches Charts only through the `charts` command ([rule II](./CONSTITUTION.md#ii-the-lookout-needs-charts-and-reaches-other-modules-only-through-their-commands)). Tests use a fake Charts checkout through `NAUTILUS_CHARTS` and fake Git runners, so they need neither network access nor a real catalog.
 
@@ -89,8 +89,10 @@ text file.
 The engineering skills in `.agents/skills/engineering/` are copies from nautilus-bridge. Change them in the Bridge first, then copy the folder unchanged from the Lookout root:
 
 ```bash
-rsync -a --delete "$NAUTILUS_HOME/nautilus-bridge/.agents/skills/engineering/" .agents/skills/engineering/
+rsync -a --delete --exclude newspaper-code-structure "$NAUTILUS_HOME/nautilus-bridge/.agents/skills/engineering/" .agents/skills/engineering/
 ```
+
+The command leaves out `newspaper-code-structure`, because the Lookout has not adopted it yet; each module adopts it in its own change.
 
 `grill-me` and `grill-with-docs` are shortcuts for the owner: `grill-me` calls `grilling`, and `grill-with-docs` calls `grilling` with `domain-modeling`. Agents cannot invoke them.
 
@@ -130,7 +132,7 @@ Run the type check, the tests, and `lookout describe --json` with:
 npm run check
 ```
 
-A change to the checks or readers should also compare `lookout check --json` with `bridge readiness --json` against the same Charts while both exist, apart from `checked_at`. For documentation changes, check links and examples. Record the checks and results when requesting review. Explain any unrelated failures.
+For documentation changes, check links and examples. Record the checks and results when requesting review. Explain any unrelated failures.
 
 ## Merge request checklist
 
