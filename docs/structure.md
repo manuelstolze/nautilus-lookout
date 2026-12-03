@@ -44,16 +44,7 @@ Every command takes `--json`, which may stand anywhere. Errors go to standard er
 
 Reads every repository that Charts lists, across all catalogs, and runs the six readiness checks. A repository with a remote is read through a temporary shallow clone of its default branch; one without a remote through the default-branch ref of its usable local checkout; one with neither is `not checked`.
 
-| Check | Kind |
-| --- | --- |
-| `README.md` | required |
-| `CONTRIBUTING.md` | required |
-| `AGENTS.md` or `CLAUDE.md` | required |
-| `GLOSSARY.md` or `GLOSSARY-MAP.md` | recommended |
-| `docs/adr/` contains a file | recommended |
-| `CONSTITUTION.md` | recommended |
-
-A file passes when it is not empty on the default branch. The required checks give the status: `ready` when all pass, `partly ready` when some pass, and `not ready` when none pass. A repository that could not be read is `check failed`, and the report gives the reason.
+The six checks, why each one matters, and the status rules are in [the readiness checks](readiness.md#checks).
 
 The text output is one row per repository, then the totals:
 
