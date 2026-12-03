@@ -8,7 +8,7 @@ The Nautilus modules are commands on `PATH`. Run `<tool> describe --json` for ev
 
 | Tool | Holds | Scopes |
 | --- | --- | --- |
-| `lookout` | This repository's CLI: `check`, `show`, `describe`, `--version` | – |
+| `lookout` | This repository's CLI: `check`, `suggest`, `show`, `view`, `describe`, `--version` | – |
 | `charts` | Systems, repositories, externals, their dependencies, and local paths | Catalogs: `charts catalog list`. Pass `--catalog <name>` to every read except an exact-ID `show` or `find` |
 | `gh`, `glab` | Merge requests on GitHub and GitLab | – |
 
