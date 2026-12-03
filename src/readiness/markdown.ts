@@ -4,7 +4,7 @@
 
 import { posix } from "node:path";
 
-/** One line of Markdown outside code, with the link targets it holds and its text without them. */
+/** One line of Markdown outside code, with the relative link targets it holds and its text without its links. */
 export type LinkLine = { targets: string[]; rest: string };
 
 const FENCE = /^\s*(```|~~~)/;
@@ -53,9 +53,9 @@ export function linkLines(text: string): LinkLine[] {
       if (isRelativeTarget(definition[1])) targets.push(targetPath(definition[1]));
       return { targets, rest: "" };
     }
-    const rest = line.replace(INLINE_LINK, (_match, label: string, target: string) => {
+    const rest = line.replace(INLINE_LINK, (_match, _label: string, target: string) => {
       if (isRelativeTarget(target)) targets.push(targetPath(target));
-      return label.trim() === "" ? " " : ` ${label} `;
+      return " ";
     });
     return { targets, rest };
   });

@@ -17,12 +17,12 @@ describe("Markdown helpers", () => {
     assert.deepEqual(relativeLinks(text), ["docs/missing.md", "./CONTRIBUTING.md", "brand/logo.svg", "docs/ref.md"]);
   });
 
-  test("keep the text of a line beside its links", () => {
+  test("keep the text of a line without its links", () => {
     const [hinted, bare] = linkLines("- [CONTRIBUTING.md](CONTRIBUTING.md): read before committing\n[GLOSSARY.md](GLOSSARY.md)");
     assert.deepEqual(hinted?.targets, ["CONTRIBUTING.md"]);
     assert.match(hinted?.rest ?? "", /read before committing/);
     assert.deepEqual(bare?.targets, ["GLOSSARY.md"]);
-    assert.equal(bare?.rest.replace("GLOSSARY.md", "").trim(), "");
+    assert.equal(bare?.rest.trim(), "");
   });
 
   test("resolve a target against the folder of its file, or the root for a leading slash", () => {
