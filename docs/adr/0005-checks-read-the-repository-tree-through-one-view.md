@@ -18,6 +18,7 @@ One view keeps `check` and `suggest` in step: both run the same checks over the 
 
 ## Consequences
 
-- Each repository read lists its whole tree, up to 100,000 paths, and reads about twenty small files more than before; each file is read once per repository.
+- Each repository read lists its whole tree, up to 100,000 paths, and reads more small files than before; each file is read once per repository.
+- In a blob-less clone, the Lookout first fetches the blobs the checks read, the root guidance and manifests, nested `AGENTS.md` files, skill files, and symbolic links, in one request into the temporary clone. One lazy fetch per blob made a full check about twice as slow as before. A failed prefetch changes nothing, because Git still fetches each blob on demand.
 - A file over 1 MiB still reads as missing; the startup guidance count takes its size instead.
 - Symbolic links that point to folders, such as `.claude/skills/<name>`, resolve to the files below them.

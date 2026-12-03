@@ -77,7 +77,7 @@ Above the budget, `guidance-budget` fails, which is recommended; above the ceili
 
 The Lookout gets catalog names from `charts catalog list --json`. It runs `charts find --catalog <name> --json` once for each catalog and combines the results. It gets each repository's local path with `charts show <id> --json`. Before that, it checks that `charts --version --json` reports a version in the range `^3.0`.
 
-For an entry with a remote, the Lookout reads the default branch through a temporary, shallow Git clone. A shallow clone has limited history. Git downloads only the checked file contents that it needs. The Lookout does not read or change the local checkout, even when Charts lists one. It removes the temporary clone after the read. The clone does not wait for a password prompt.
+For an entry with a remote, the Lookout reads the default branch through a temporary, shallow Git clone. A shallow clone has limited history. Git downloads only the file contents that the checks read, in one request after it lists the tree, and fetches any other file, such as an imported one, when a check reads it. The Lookout does not read or change the local checkout, even when Charts lists one. It removes the temporary clone after the read. The clone does not wait for a password prompt.
 
 For an entry without a remote, the Lookout reads the default-branch ref from the local checkout when Charts reports a usable local path and a default branch. A ref is Git's stored name for a branch. It does not fetch or check out a branch. Without a usable path or default branch, the result is `not checked` with a reason.
 

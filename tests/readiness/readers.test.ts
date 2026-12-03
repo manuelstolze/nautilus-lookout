@@ -390,3 +390,44 @@ test("check, check <id>, and suggest leave a local checkout's working tree, inde
     await rm(directory, { recursive: true, force: true });
   }
 });
+
+test("a blob-less clone fetches the blobs the checks read in one request first, and a full clone fetches none", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "readiness-prefetch-test-"));
+  try {
+    const tree = [
+      `100644 blob ${"1".repeat(40)}\tAGENTS.md`,
+      `120000 blob ${"2".repeat(40)}\tCLAUDE.md`,
+      `100644 blob ${"3".repeat(40)}\t.agents/skills/review/SKILL.md`,
+      `100644 blob ${"4".repeat(40)}\tservices/a/AGENTS.md`,
+      `100644 blob ${"5".repeat(40)}\tsrc/index.ts`,
+      `100644 blob ${"6".repeat(40)}\tnode_modules/pkg/AGENTS.md`,
+    ].map((line) => `${line}\0`).join("");
+    const run = async (refuseFilter: boolean) => {
+      const fetches: string[][] = [];
+      const fakeGit: GitRunner = async (_command, args) => {
+        if (args[0] === "clone") {
+          return refuseFilter && args.includes("--filter=blob:none")
+            ? { code: 128, stdout: "", stderr: "fatal: filter not supported\n" }
+            : { code: 0, stdout: "", stderr: "" };
+        }
+        if (args.includes("fetch")) fetches.push(args);
+        if (args[0] === "ls-tree") return { code: 0, stdout: tree, stderr: "" };
+        return { code: 0, stdout: "", stderr: "" };
+      };
+      const outcome = await readRepositoryWith(
+        { id: "demo", remote: "https://example.test/demo.git" },
+        { git: fakeGit, temporaryDirectory: directory },
+        async (view) => view.list().length,
+      );
+      assert.equal(outcome.inspected, 6);
+      return fetches;
+    };
+    const fetches = await run(false);
+    assert.equal(fetches.length, 1);
+    assert.deepEqual(fetches[0]?.filter((arg) => /^[0-9]{40}$/.test(arg)), ["1", "2", "3", "4"].map((digit) => digit.repeat(40)));
+    assert.ok(fetches[0]?.includes("--filter=blob:none") && fetches[0]?.includes("origin"));
+    assert.deepEqual(await run(true), []);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});

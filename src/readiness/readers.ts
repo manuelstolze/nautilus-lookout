@@ -3,7 +3,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { CommandResult, JsonRecord } from "./types.ts";
-import { READ_BYTE_LIMIT, repoView, type RepoView, type TreeEntry } from "./repo-view.ts";
+import { READ_BYTE_LIMIT, repoView, SYMLINK_MODE, type RepoView, type TreeEntry } from "./repo-view.ts";
 
 const TIMEOUT_MS = 60_000;
 export const MAX_CONCURRENT_REPOSITORIES = 4;
@@ -64,34 +64,74 @@ function withinDeadline(git: GitRunner, deadline: number): GitRunner {
   });
 }
 
+/** One blob or link of a `git ls-tree -r -z` listing, with its mode and object ID. */
+type ListedBlob = TreeEntry & { oid: string };
+
 /** The blob and link entries of `git ls-tree -r -z` output, with their modes; submodules are left out. */
-export function treeEntries(output: string): TreeEntry[] {
+export function treeEntries(output: string): ListedBlob[] {
   return output.split("\0").filter(Boolean).flatMap((entry) => {
     const separator = entry.indexOf("\t");
     if (separator < 0) return [];
-    const [mode, type] = entry.slice(0, separator).trim().split(/\s+/);
-    return type === "blob" && mode ? [{ path: entry.slice(separator + 1), mode }] : [];
+    const [mode, type, oid] = entry.slice(0, separator).trim().split(/\s+/);
+    return type === "blob" && mode ? [{ path: entry.slice(separator + 1), mode, oid: oid ?? "" }] : [];
   });
+}
+
+/** The most blobs one prefetch asks for. */
+const PREFETCH_LIMIT = 500;
+const PREFETCH_FILES = new Set([
+  "README.md", "CONTRIBUTING.md", "AGENTS.md", "CLAUDE.md", "GLOSSARY.md", "GLOSSARY-MAP.md",
+  "package.json", "Makefile", "justfile", "Justfile",
+]);
+const PREFETCH_SKIPPED = /(^|\/)(node_modules|vendor|dist|build)\//;
+
+/**
+ * Whether the checks will read this blob: the root guidance and manifests, nested AGENTS.md files,
+ * skill files, and symbolic links, which the view reads to resolve.
+ */
+function readByChecks(entry: TreeEntry): boolean {
+  if (entry.mode === SYMLINK_MODE) return true;
+  if (PREFETCH_FILES.has(entry.path)) return true;
+  if (/^\.(agents|claude)\/skills\/.+\/SKILL\.md$/.test(entry.path)) return true;
+  return entry.path.endsWith("/AGENTS.md") && !PREFETCH_SKIPPED.test(entry.path);
+}
+
+/**
+ * Fetches the blobs the checks will read into a blob-less clone in one request, instead of one
+ * lazy fetch per blob. A failed prefetch changes nothing: Git still fetches each blob on demand.
+ */
+async function prefetchBlobs(entries: readonly ListedBlob[], options: GitOptions, git: GitRunner): Promise<void> {
+  const oids = [...new Set(entries.filter(readByChecks).map((entry) => entry.oid).filter(Boolean))].slice(0, PREFETCH_LIMIT);
+  if (oids.length === 0) return;
+  await git("git", [
+    "-c", "fetch.negotiationAlgorithm=noop",
+    "fetch", "--quiet", "--no-tags", "--no-write-fetch-head", "--recurse-submodules=no", "--filter=blob:none",
+    "origin", ...oids,
+  ], options);
 }
 
 /**
  * A view of `ref`'s whole tree, with each path's mode, that reads single files on demand, so a
- * blob-less clone fetches only those (ADR 0005).
+ * blob-less clone fetches only those (ADR 0005). With `prefetch`, the blobs the checks read are
+ * fetched first in one request.
  */
 async function gitRepoView(
   ref: string,
   gitArgs: (args: string[]) => string[],
   options: GitOptions,
   git: GitRunner,
+  prefetch = false,
 ): Promise<RepoView> {
   const tree = await git("git", gitArgs(["ls-tree", "-r", "-z", ref]), options);
   if (tree.code !== 0) throw new Error(failureReason(tree));
+  const entries = treeEntries(tree.stdout);
+  if (prefetch) await prefetchBlobs(entries, options, git);
   const size = async (path: string): Promise<number | undefined> => {
     const result = await git("git", gitArgs(["cat-file", "-s", `${ref}:${path}`]), options);
     const bytes = Number(result.stdout.trim());
     return result.code === 0 && Number.isSafeInteger(bytes) ? bytes : undefined;
   };
-  return repoView(treeEntries(tree.stdout), {
+  return repoView(entries, {
     size,
     read: async (path) => {
       const bytes = await size(path);
@@ -156,7 +196,8 @@ export async function readRepositoryWith<T>(
         ...(defaultBranch ? ["--branch", defaultBranch] : []),
         remote, clonePath,
       ];
-      let cloned = await boundedGit("git", cloneArgs(true), { timeoutMs: TIMEOUT_MS, env: environment });
+      const firstClone = await boundedGit("git", cloneArgs(true), { timeoutMs: TIMEOUT_MS, env: environment });
+      let cloned = firstClone;
       if (cloned.code !== 0 && filterRefused(cloned)) {
         await rm(clonePath, { recursive: true, force: true });
         cloned = await boundedGit("git", cloneArgs(false), { timeoutMs: TIMEOUT_MS, env: environment });
@@ -166,7 +207,8 @@ export async function readRepositoryWith<T>(
       } else {
         const options = { cwd: clonePath, timeoutMs: TIMEOUT_MS, env: environment };
         const same = (commandArgs: string[]) => commandArgs;
-        const inspected = await inspect(await gitRepoView("HEAD", same, options, boundedGit));
+        const filtered = cloned === firstClone;
+        const inspected = await inspect(await gitRepoView("HEAD", same, options, boundedGit, filtered));
         outcome = { read: { kind: "read" }, inspected };
       }
     } catch (error) {
