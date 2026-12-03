@@ -9,7 +9,7 @@ bin/lookout.js          the `lookout` command: checks the Node version, then loa
 scripts/lookout.ts      the composition root: reads package.json, wires the process runner, environment, and home folder
 scripts/tag-version.mjs tags main with v<version> from package.json; run by .github/workflows/tag-version.yml
 src/adapters/cli.ts     the command line: the command table, dispatch, show, view, describe, and --version
-src/readiness/          the readiness check, copied from the Bridge
+src/readiness/          the readiness check, which came from the Bridge
   readiness.ts          `check` and `check <id>`: finds and version-checks Charts, reads, checks, saves, and prints the report or the row
   suggest.ts            `suggest <id>`: re-checks one repository through the `check <id>` path, updates its row, and prints the failed checks with hints and facts
   checks.ts             the six readiness checks and the status rules
@@ -23,14 +23,22 @@ src/readiness/          the readiness check, copied from the Bridge
   versions.ts           the supported ranges, Charts ^3.0 and Bridge ^3.1, and the version check
   state.ts              the state folder, nautilus-lookout/
   errors.ts             the error codes; every error exits with code 1
+  json.ts               JSON helpers: reading a JSON object and parsing a module's --json output
+  types.ts              the shared types: the environment, command results, the runner, and module locations
 src/view/               `lookout view`, ported from the former Bridge readiness screen
   app.ts                the terminal session: the terminal check, the 2-second poll, the keys, the check and fix children, and the shutdown
   model.ts              the pure state: rows, labels, fix hints from hints.ts, filters, selection, row age, layout choice, and keys
   draw.ts               the screen's surfaces and status bar, and the Ink elements that draw them
   check.ts              runs `lookout check [<id>] --json` as one child at a time
   fix.ts                runs `bridge specify <id> --readiness --json` for the fix key, apart from the check child
-  ui/                   the palette (ADR 0004), text helpers, and the styled parts drawn with Ink (ADR 0003)
-tests/                  node:test tests; tests/readiness/ and tests/view/ hold the tests carried over from the Bridge
+  ui/palette.ts         the view's fixed palette and its colour depths (ADR 0004)
+  ui/style.ts           the text of the shared parts: pills, strips, the selected row, the stacked bar, and the status bar
+  ui/parts.ts           the shared parts drawn with Ink (ADR 0003)
+  ui/text.ts            text helpers: widths in code points, cutting with `…`, and padding
+tests/                  node:test tests
+  adapters/             command tests through the CLI, with a fake Charts checkout
+  readiness/            tests of the checks, readers, facts, modules, and report file, partly carried over from the Bridge
+  view/                 tests of the view's model, drawing, children, and terminal session, partly carried over from the Bridge
 docs/adr/               architecture decision records
 brand/                  the shared Nautilus brand and the Lookout icon
 .agents/skills/         the shared engineering skills; .claude/skills/ links to them
