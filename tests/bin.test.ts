@@ -70,7 +70,7 @@ describe("lookout check through bin/lookout.js", () => {
       assert.equal(result.status, 0, result.stderr);
       for (const id of ["alpha", "beta", "gamma"]) assert.match(result.stdout, new RegExp(`^${id} \\| not checked`, "m"));
       assert.doesNotMatch(result.stdout, /platform/);
-      assert.match(result.stdout, /Totals: ready 0, partly ready 0, not ready 0, check failed 0, not checked 3/);
+      assert.match(result.stdout, /Totals: fully ready 0, ready 0, not ready 0, check failed 0, not checked 3/);
       const stored = JSON.parse(await readFile(join(state, "nautilus-lookout", "readiness.json"), "utf8")) as {
         repositories: Array<{ id: string }>;
       };

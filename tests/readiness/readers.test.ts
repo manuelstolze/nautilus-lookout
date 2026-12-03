@@ -263,7 +263,7 @@ test("at most four repository reads run at the same time", async () => {
     const results = await readRepositories(Array.from({ length: 5 }, (_, index) => ({
       id: `repo-${index}`,
       remote: `https://example.test/repo-${index}.git`,
-    })), { git: fakeGit, temporaryDirectory: directory }, async (view) => view.list());
+    })), { git: fakeGit, temporaryDirectory: directory }, () => async (view) => view.list());
 
     assert.equal(results.length, 5);
     assert.equal(maximumClones, 4);

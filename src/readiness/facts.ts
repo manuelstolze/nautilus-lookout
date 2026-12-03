@@ -1,8 +1,10 @@
 // The repository facts that `lookout suggest` prints beside the failed checks:
-// the guidance files, the build script names, the languages, and the Charts
-// context. The tree facts come from a RepoView and never run a repository's
+// the guidance files, the build script names, the languages, the profile and
+// startup guidance tokens, and the Charts context. The tree facts come from a RepoView and never run a repository's
 // files; the Charts facts come from the `charts show` entry.
 
+import type { GuidanceSize } from "./guidance-size.ts";
+import type { GuidanceLimits, Profile } from "./profiles.ts";
 import type { RepoView } from "./repo-view.ts";
 import type { JsonRecord } from "./types.ts";
 
@@ -14,7 +16,6 @@ export const GUIDANCE_FILES = [
   "CLAUDE.md",
   "GLOSSARY.md",
   "GLOSSARY-MAP.md",
-  "CONSTITUTION.md",
 ] as const;
 
 export type GuidanceFacts = {
@@ -38,8 +39,11 @@ export type LanguageFacts = {
 
 export type ChartsFacts = { description: unknown; system: unknown; tags: unknown; "depends-on": unknown };
 
+/** The startup guidance in estimated tokens, split by source, with the profile's budget and ceiling. */
+export type TokenFacts = GuidanceSize & GuidanceLimits;
+
 export type TreeFacts = { guidance: GuidanceFacts; scripts: ScriptFacts; languages: LanguageFacts };
-export type RepositoryFacts = TreeFacts & { charts: ChartsFacts };
+export type RepositoryFacts = TreeFacts & { profile: Profile; tokens: TokenFacts; charts: ChartsFacts };
 
 export async function guidanceFacts(view: RepoView): Promise<GuidanceFacts> {
   const files: string[] = [];

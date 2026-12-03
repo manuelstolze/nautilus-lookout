@@ -4,8 +4,8 @@
 // only, without Ink; draw.ts builds the screen from them. Ported from the
 // Bridge viewer's readiness-screen.ts and the readiness parts of its view.ts.
 
+import { CHECK_MATRIX, CHECK_NAMES } from "../readiness/profiles.ts";
 import {
-  READINESS_CHECK_NAMES,
   type CheckKind,
   type ReadinessReport,
   type ReadinessRepository,
@@ -18,12 +18,17 @@ import type { CheckName } from "../readiness/hints.ts";
 
 // The short label of each check, for the overview's pass counts.
 export const CHECK_LABELS: Readonly<Record<CheckName, string>> = {
-  "README.md": "README",
-  "CONTRIBUTING.md": "CONTRIBUTING",
-  "AGENTS.md or CLAUDE.md": "AGENTS/CLAUDE",
-  "GLOSSARY.md or GLOSSARY-MAP.md": "GLOSSARY",
-  "docs/adr/ contains a file": "ADRs",
-  "CONSTITUTION.md": "CONSTITUTION",
+  readme: "README",
+  contributing: "CONTRIBUTING",
+  guidance: "AGENTS/CLAUDE",
+  glossary: "GLOSSARY",
+  "verify-command": "verify",
+  "guidance-ceiling": "ceiling",
+  links: "links",
+  adr: "ADRs",
+  skills: "skills",
+  "guidance-index": "index",
+  "guidance-budget": "budget",
 };
 
 function known(name: string): name is CheckName {
@@ -37,10 +42,10 @@ export function checkLabel(name: string): string {
 
 // The statuses in the overview's pill order, which is also the order of the
 // status filter keys 1 to 5.
-export const STATUS_ORDER: readonly ReadinessStatus[] = ["ready", "partly ready", "not ready", "check failed", "not checked"];
+export const STATUS_ORDER: readonly ReadinessStatus[] = ["fully ready", "ready", "not ready", "check failed", "not checked"];
 
 // The statuses of a checked repository, in the stacked bar's order.
-export const CHECKED_STATUSES: readonly ReadinessStatus[] = ["ready", "partly ready", "not ready"];
+export const CHECKED_STATUSES: readonly ReadinessStatus[] = ["fully ready", "ready", "not ready"];
 
 export function isChecked(repository: Pick<ReadinessRepository, "status">): boolean {
   return CHECKED_STATUSES.includes(repository.status);
@@ -55,8 +60,8 @@ export const OTHER_SECTION_TITLE = "Not checked or failed";
 // first, then those that failed or were not checked.
 const LIST_RANK: Record<ReadinessStatus, number> = {
   "not ready": 0,
-  "partly ready": 1,
-  ready: 2,
+  ready: 1,
+  "fully ready": 2,
   "check failed": 3,
   "not checked": 4,
 };
@@ -71,28 +76,26 @@ export function readinessRows(report: ReadinessReport | undefined): ReadinessRow
 
 export type CheckPassCount = { name: string; label: string; kind: CheckKind; passed: number; total: number };
 
-// How many checked repositories pass each check, in report order. The kind
-// of a check comes from the report; the total counts checked repositories.
+// How many checked repositories pass each check, in report order. A check is
+// listed with its kind in the strictest profile, `code`; the total counts the
+// checked repositories whose profile applies the check.
 export function checkPassCounts(report: ReadinessReport | undefined): CheckPassCount[] {
   if (!report) return [];
   const checked = report.repositories.filter(isChecked);
   const counts = new Map<string, CheckPassCount>();
-  const order = [...READINESS_CHECK_NAMES as readonly string[]];
-  for (const repository of report.repositories) {
-    for (const check of repository.checks) if (!order.includes(check.name)) order.push(check.name);
-  }
-  for (const name of order) {
-    const kind = report.repositories.flatMap((repository) => repository.checks).find((check) => check.name === name)?.kind;
-    if (!kind) continue;
-    counts.set(name, { name, label: checkLabel(name), kind, passed: 0, total: checked.length });
+  for (const name of CHECK_NAMES) {
+    const kind = CHECK_MATRIX[name].code ?? "recommended";
+    counts.set(name, { name, label: checkLabel(name), kind, passed: 0, total: 0 });
   }
   for (const repository of checked) {
     for (const check of repository.checks) {
       const count = counts.get(check.name);
-      if (count && check.passed) count.passed += 1;
+      if (!count) continue;
+      count.total += 1;
+      if (check.passed) count.passed += 1;
     }
   }
-  return [...counts.values()];
+  return [...counts.values()].filter((count) => count.total > 0);
 }
 
 export type KindCount = { passed: number; total: number };
@@ -287,8 +290,8 @@ export type Geometry = { listPage: number; detailMaxScroll: number };
 
 // Keys 1 to 5 toggle a status in the filter, in STATUS_ORDER.
 export const STATUS_KEYS: Readonly<Record<string, ReadinessStatus>> = {
-  "1": "ready",
-  "2": "partly ready",
+  "1": "fully ready",
+  "2": "ready",
   "3": "not ready",
   "4": "check failed",
   "5": "not checked",

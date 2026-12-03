@@ -1,10 +1,17 @@
-// Copied from the Bridge's readiness-fixture.ts. A readiness report shaped
-// like the change owner's example: 27 repositories, 9 ready, 11 partly
-// ready, and 7 not checked. Every checked repository passes README.
+// Adapted from the Bridge's readiness-fixture.ts. A readiness report shaped
+// like the change owner's example: 27 repositories in the `code` profile,
+// 2 fully ready, 7 ready, 11 not ready, and 7 not checked. Every checked
+// repository passes README.
 
-import { READINESS_CHECK_NAMES, type ReadinessReport, type ReadinessStatus } from "../../src/readiness/readiness-file.ts";
+import { statusOf } from "../../src/readiness/checks.ts";
+import { CHECK_MATRIX, CHECK_NAMES } from "../../src/readiness/profiles.ts";
+import type { ReadinessCheck, ReadinessReport, ReadinessStatus } from "../../src/readiness/readiness-file.ts";
 
-// Each checked repository's marks in report order: 1 passes, 0 fails.
+// The guidance tokens of every checked repository in the fixtures.
+export const GUIDANCE_TOKENS = 1200;
+
+// Each checked repository's six base marks: README, CONTRIBUTING, guidance,
+// links, ADRs, and skills; 1 passes, 0 fails. The other checks pass.
 const CHECKED: Array<[string, string]> = [
   ["herdr-config", "111000"],
   ["nautilus-bridge", "111111"],
@@ -40,35 +47,40 @@ export const NOT_CHECKED_IDS = [
 
 export const NOT_CHECKED_REASON = "Charts gives no local path or default branch";
 
-function status(marks: string): ReadinessStatus {
-  const required = marks.slice(0, 3).split("").filter((mark) => mark === "1").length;
-  return required === 3 ? "ready" : required === 0 ? "not ready" : "partly ready";
+// The eleven marks in report order from the six base marks.
+function allMarks(marks: string): string {
+  return `${marks.slice(0, 3)}111${marks.slice(3, 6)}11`;
+}
+
+// The `code` checks with the given marks, in report order.
+function codeChecks(marks: string): ReadinessCheck[] {
+  const full = allMarks(marks);
+  return CHECK_NAMES.map((name, index) => ({ name, kind: CHECK_MATRIX[name].code ?? "recommended", passed: full[index] === "1" }));
 }
 
 export function exampleReport(checkedAt = new Date().toISOString()): ReadinessReport {
   const repositories = [
-    ...CHECKED.map(([id, marks]) => ({
-      id,
-      status: status(marks),
-      passed: marks.split("").filter((mark) => mark === "1").length,
-      total: 6 as const,
-      checked_at: checkedAt,
-      checks: READINESS_CHECK_NAMES.map((name, index) => ({
-        name,
-        kind: index < 3 ? "required" as const : "recommended" as const,
-        passed: marks[index] === "1",
-      })),
-    })),
+    ...CHECKED.map(([id, marks]) => {
+      const checks = codeChecks(marks);
+      return {
+        id,
+        status: statusOf(checks) as ReadinessStatus,
+        profile: "code" as const,
+        passed: checks.filter((check) => check.passed).length,
+        total: checks.length,
+        checks,
+        guidance_tokens: GUIDANCE_TOKENS,
+        checked_at: checkedAt,
+      };
+    }),
     ...NOT_CHECKED_IDS.map((id) => ({
       id,
       status: "not checked" as const,
+      profile: "code" as const,
       passed: 0,
-      total: 6 as const,
-      checks: READINESS_CHECK_NAMES.map((name, index) => ({
-        name,
-        kind: index < 3 ? "required" as const : "recommended" as const,
-        passed: false,
-      })),
+      total: CHECK_NAMES.length,
+      checks: codeChecks("000000").map((check) => ({ ...check, passed: false })),
+      guidance_tokens: null,
       reason: NOT_CHECKED_REASON,
       checked_at: checkedAt,
     })),
@@ -77,8 +89,8 @@ export function exampleReport(checkedAt = new Date().toISOString()): ReadinessRe
   return {
     checked_at: checkedAt,
     totals: {
+      fully_ready: count("fully ready"),
       ready: count("ready"),
-      partly_ready: count("partly ready"),
       not_ready: count("not ready"),
       check_failed: count("check failed"),
       not_checked: count("not checked"),
@@ -92,9 +104,9 @@ export function exampleReport(checkedAt = new Date().toISOString()): ReadinessRe
 export function statusReport(checkedAt = new Date().toISOString()): ReadinessReport {
   const rows: Array<[string, ReadinessStatus, string]> = [
     ["nautilus-lookout", "ready", "111000"],
-    ["alpha", "ready", "111111"],
-    ["Lookbook", "partly ready", "110000"],
-    ["beta", "partly ready", "100000"],
+    ["alpha", "fully ready", "111111"],
+    ["Lookbook", "ready", "111100"],
+    ["beta", "fully ready", "111111"],
     ["outlook-sync", "not ready", "000000"],
     ["gamma", "not ready", "000100"],
     ["LOOKING-glass", "check failed", "000000"],
@@ -102,22 +114,24 @@ export function statusReport(checkedAt = new Date().toISOString()): ReadinessRep
     ["epsilon", "not checked", "000000"],
     ["zeta", "not checked", "000000"],
   ];
-  const repositories = rows.map(([id, status, marks]) => ({
-    id,
-    status,
-    passed: marks.split("").filter((mark) => mark === "1").length,
-    total: 6 as const,
-    checks: READINESS_CHECK_NAMES.map((name, index) => ({
-      name,
-      kind: index < 3 ? "required" as const : "recommended" as const,
-      passed: marks[index] === "1",
-    })),
-    ...(status === "check failed" || status === "not checked" ? { reason: "offline" } : {}),
-    checked_at: checkedAt,
-  }));
+  const repositories = rows.map(([id, status, marks]) => {
+    const read = status !== "check failed" && status !== "not checked";
+    const checks = codeChecks(marks).map((check) => read ? check : { ...check, passed: false });
+    return {
+      id,
+      status,
+      profile: "code" as const,
+      passed: checks.filter((check) => check.passed).length,
+      total: checks.length,
+      checks,
+      guidance_tokens: read ? GUIDANCE_TOKENS : null,
+      ...(read ? {} : { reason: "offline" }),
+      checked_at: checkedAt,
+    };
+  });
   return {
     checked_at: checkedAt,
-    totals: { ready: 2, partly_ready: 2, not_ready: 2, check_failed: 2, not_checked: 2 },
+    totals: { fully_ready: 2, ready: 2, not_ready: 2, check_failed: 2, not_checked: 2 },
     repositories,
   };
 }

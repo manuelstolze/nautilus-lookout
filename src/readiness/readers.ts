@@ -206,11 +206,14 @@ export async function readRepositoryWith<T>(
   }
 }
 
-/** Reads and inspects the given entries, at most MAX_CONCURRENT_REPOSITORIES at a time, in their order. */
+/**
+ * Reads the given entries, at most MAX_CONCURRENT_REPOSITORIES at a time, and inspects each with what
+ * `inspectFor` gives for it; the results keep the entries' order.
+ */
 export async function readRepositories<T>(
   entries: readonly JsonRecord[],
   dependencies: ReaderDependencies,
-  inspect: Inspect<T>,
+  inspectFor: (entry: JsonRecord, index: number) => Inspect<T>,
 ): Promise<InspectedRead<T>[]> {
   const results = new Array<InspectedRead<T>>(entries.length);
   let next = 0;
@@ -220,7 +223,8 @@ export async function readRepositories<T>(
       const index = next;
       next += 1;
       if (index >= entries.length) return;
-      results[index] = await readRepositoryWith(entries[index], dependencies, inspect);
+      const entry = entries[index] as JsonRecord;
+      results[index] = await readRepositoryWith(entry, dependencies, inspectFor(entry, index));
     }
   }));
   return results;

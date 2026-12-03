@@ -11,14 +11,14 @@ import { runReadiness } from "../../src/readiness/readiness.ts";
 import type { GitOptions, GitRunner } from "../../src/readiness/readers.ts";
 import type { Runner } from "../../src/readiness/types.ts";
 
+/** A `code` repository that passes every required check and fails adr, skills, and guidance-index: ready, 8 of 11. */
 const readyFiles: Record<string, string> = {
   "README.md": "Project README\n",
   "CONTRIBUTING.md": "Contribution guide\n",
-  "AGENTS.md": "Instructions without a skills heading\n",
+  "AGENTS.md": "Instructions. Run `npm test`.\n",
+  "GLOSSARY.md": "Terms\n",
+  "package.json": JSON.stringify({ scripts: { test: "node --test" } }),
 };
-const rootPaths = [
-  "README.md", "CONTRIBUTING.md", "AGENTS.md", "CLAUDE.md", "GLOSSARY.md", "GLOSSARY-MAP.md", "CONSTITUTION.md",
-];
 
 async function writeFakeCharts(
   directory: string,
@@ -67,7 +67,7 @@ function chartsRunner(): Runner {
 }
 
 function successfulGit(): GitRunner {
-  return fakeTreeGit(Object.fromEntries(rootPaths.flatMap((path) => readyFiles[path] === undefined ? [] : [[path, readyFiles[path]]])));
+  return fakeTreeGit(readyFiles, { "CLAUDE.md": "AGENTS.md" });
 }
 
 function failingGit(): GitRunner {
@@ -141,13 +141,13 @@ test("readiness prints the table and JSON, replaces the saved result, and does n
     });
     assert.equal(first, 0);
     assert.equal(stderr, "");
-    assert.match(stdout, /^Repository ID \| Status \| Passed \| README\.md/m);
+    assert.match(stdout, /^Repository ID \| Status \| Profile \| Passed \| Guidance tokens \| readme/m);
     const saved = readReadiness(state);
     assert.deepEqual(saved?.repositories.map((repository) => repository.reason), [undefined, undefined, undefined]);
-    assert.ok(saved?.repositories.every((repository) => repository.total === 6 && repository.checks.length === 6));
-    assert.ok(saved?.repositories.every((repository) => repository.checks.filter((check) => check.kind === "required").length === 3));
-    for (const id of ["alpha", "beta", "gamma"]) assert.match(stdout, new RegExp(`^${id} \\| ready \\| 3/6 \\| yes \\| yes \\| yes`, "m"));
-    assert.match(stdout, /Totals: ready 3, partly ready 0, not ready 0, check failed 0, not checked 0/);
+    assert.ok(saved?.repositories.every((repository) => repository.total === 11 && repository.checks.length === 11));
+    assert.ok(saved?.repositories.every((repository) => repository.checks.filter((check) => check.kind === "required").length === 6));
+    for (const id of ["alpha", "beta", "gamma"]) assert.match(stdout, new RegExp(`^${id} \\| ready \\| code \\| 8/11 \\| 8/3000 \\| yes \\| yes \\| yes`, "m"));
+    assert.match(stdout, /Totals: fully ready 0, ready 3, not ready 0, check failed 0, not checked 0/);
     assert.doesNotMatch(stdout, /✓|✗/);
     assert.equal(readReadiness(state)?.checked_at, "2026-11-23T12:00:00.000Z");
 
@@ -183,12 +183,13 @@ test("readiness prints the table and JSON, replaces the saved result, and does n
     assert.equal(stderr, "");
     const thirdReport = JSON.parse(stdout) as {
       checked_at: string;
-      totals: { ready: number; partly_ready: number; not_ready: number; check_failed: number; not_checked: number };
-      repositories: Array<{ status: string; passed: number; reason?: string }>;
+      totals: Record<string, number>;
+      repositories: Array<{ status: string; passed: number; reason?: string; guidance_tokens: number | null }>;
     };
-    assert.deepEqual(thirdReport.totals, { ready: 0, partly_ready: 0, not_ready: 0, check_failed: 3, not_checked: 0 });
+    assert.deepEqual(thirdReport.totals, { fully_ready: 0, ready: 0, not_ready: 0, check_failed: 3, not_checked: 0 });
     assert.ok(thirdReport.repositories.every((repository) =>
-      repository.status === "check failed" && repository.passed === 0 && repository.reason === "fatal: deliberate clone failure"));
+      repository.status === "check failed" && repository.passed === 0 && repository.reason === "fatal: deliberate clone failure"
+      && repository.guidance_tokens === null));
     assert.equal(readReadiness(state)?.checked_at, "2026-11-23T12:02:00.000Z");
   } finally {
     await rm(directory, { recursive: true, force: true });

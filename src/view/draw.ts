@@ -8,6 +8,7 @@
 
 import React from "react";
 import { Box } from "ink";
+import { CHECK_NAMES, GUIDANCE_LIMITS } from "../readiness/profiles.ts";
 import type { CheckKind, ReadinessReport, ReadinessRepository, ReadinessStatus } from "../readiness/readiness-file.ts";
 import {
   activeNotice,
@@ -52,24 +53,24 @@ import { fitText, visibleWidth } from "./ui/text.ts";
 export const VIEW_TITLE = "Lookout · agent readiness";
 
 const STATUS_TONE: Record<ReadinessStatus, Tone> = {
-  ready: "success",
-  "partly ready": "warning",
+  "fully ready": "success",
+  ready: "info",
   "not ready": "danger",
   "check failed": "danger",
   "not checked": "neutral",
 };
 
 const STATUS_ICON: Record<ReadinessStatus, { icon: string; styles: Style[] }> = {
-  ready: { icon: "●", styles: ["success"] },
-  "partly ready": { icon: "◐", styles: ["warning"] },
+  "fully ready": { icon: "●", styles: ["success"] },
+  ready: { icon: "◐", styles: ["info"] },
   "not ready": { icon: "○", styles: ["danger"] },
   "check failed": { icon: "⚠", styles: ["danger"] },
   "not checked": { icon: "–", styles: ["subtext"] },
 };
 
 const TOTAL_KEY: Record<ReadinessStatus, keyof ReadinessReport["totals"]> = {
+  "fully ready": "fully_ready",
   ready: "ready",
-  "partly ready": "partly_ready",
   "not ready": "not_ready",
   "check failed": "check_failed",
   "not checked": "not_checked",
@@ -187,8 +188,9 @@ function listLines(state: ViewState, width: number, height: number): string[] {
 }
 
 // The selected repository's detail: its pill, its own age when it was
-// re-checked after the report, and its checks with a fix hint under each
-// failed one, or the reason it was not checked.
+// re-checked after the report, its profile and guidance tokens against the
+// budget, and its checks with a fix hint under each failed one, or the
+// reason it was not checked.
 export function detailLines(
   repository: ReadinessRepository | undefined,
   report: ReadinessReport | undefined,
@@ -200,6 +202,7 @@ export function detailLines(
   const lines = [pillText(repository.status, STATUS_TONE[repository.status], color)];
   const age = report ? rowAge(repository, report, now) : undefined;
   if (age !== undefined) lines.push(...wrapPlain(`checked ${age} ago · ${repository.checked_at}`, width));
+  lines.push(...wrapItems("", [`Profile ${repository.profile}`, guidanceText(repository)], width));
   if (!isChecked(repository)) {
     lines.push("", ...wrapPlain(oneLine(repository.reason ?? "The report gives no reason."), width));
     return lines;
@@ -218,7 +221,21 @@ export function detailLines(
       if (hint) lines.push(...wrapPlain(hint, Math.max(1, width - 4)).map((line) => paint(`    ${line}`, ["subtext"], color)));
     }
   }
+  const applied = new Set<string>(repository.checks.map((check) => check.name));
+  const absent = CHECK_NAMES.filter((name) => !applied.has(name));
+  if (absent.length > 0) {
+    lines.push("", paint(`Not in profile ${repository.profile}`, ["bold"], color));
+    for (const name of absent) lines.push(...wrapItems(`${paint("–", ["subtext"], color)} `, [name], width));
+  }
   return lines;
+}
+
+// The guidance tokens against the profile's budget and ceiling, such as
+// `Guidance 2400/3000 tokens (ceiling 6000)`.
+export function guidanceText(repository: Pick<ReadinessRepository, "profile" | "guidance_tokens">): string {
+  const { budget, ceiling } = GUIDANCE_LIMITS[repository.profile];
+  if (repository.guidance_tokens === null) return `Guidance –/${budget} tokens`;
+  return `Guidance ${repository.guidance_tokens}/${budget} tokens (ceiling ${ceiling})`;
 }
 
 // A filled area of the screen: its lines, size, tone, and the columns of

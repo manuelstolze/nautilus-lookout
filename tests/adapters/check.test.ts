@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
-import { mkdtemp, mkdir, readdir, readFile, rm } from "node:fs/promises";
+import { mkdtemp, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, test } from "node:test";
@@ -10,14 +10,21 @@ import type { Environment } from "../../src/readiness/types.ts";
 import { chartsRunner, writeFakeCharts, type Catalogs } from "./fake-charts.ts";
 import { fakeTreeGit } from "../readiness/fake-git.ts";
 
+const AGENTS = "Agent instructions.\n- [CONTRIBUTING.md](CONTRIBUTING.md): read before you commit.\nRun `npm test`.\n";
+
+/** A `code` repository that passes every required check and fails adr, skills, and guidance-index: ready, 8 of 11. */
 const readyFiles: Record<string, string> = {
   "README.md": "Project README\n",
   "CONTRIBUTING.md": "Contribution guide\n",
-  "AGENTS.md": "Agent instructions\n",
+  "AGENTS.md": AGENTS,
+  "GLOSSARY.md": "Terms\n",
+  "CONSTITUTION.md": "Rules\n",
+  "package.json": JSON.stringify({ scripts: { test: "node --test" } }),
 };
+const TOKENS = Math.ceil(AGENTS.length / 4);
 
-/** A Git that reads `readyFiles` from any clone. */
-const readyGit: GitRunner = fakeTreeGit(readyFiles);
+/** A Git that reads `readyFiles`, with CLAUDE.md as a link to AGENTS.md, from any clone. */
+const readyGit: GitRunner = fakeTreeGit(readyFiles, { "CLAUDE.md": "AGENTS.md" });
 
 type Run = { code: number; stdout: string; stderr: string; state: string };
 
@@ -64,9 +71,10 @@ const twoRepositories: Catalogs = {
   work: [{ type: "system", id: "platform" }, { type: "repository", id: "beta" }],
 };
 
-const HEADER = "Repository ID | Status | Passed | README.md | CONTRIBUTING.md | AGENTS.md or CLAUDE.md"
-  + " | GLOSSARY.md or GLOSSARY-MAP.md | docs/adr/ contains a file | CONSTITUTION.md";
-const TOTALS = "Totals: ready 1, partly ready 0, not ready 0, check failed 0, not checked 1";
+const HEADER = "Repository ID | Status | Profile | Passed | Guidance tokens | readme | contributing | guidance | glossary"
+  + " | verify-command | guidance-ceiling | links | adr | skills | guidance-index | guidance-budget";
+const TOTALS = "Totals: fully ready 0, ready 1, not ready 0, check failed 0, not checked 1";
+const READY_ROW = `alpha | ready | code | 8/11 | ${TOKENS}/3000 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✗ | ✗ | ✗ | ✓`;
 
 describe("lookout check", () => {
   test("prints the Bridge's text rows and totals with check marks", async () => {
@@ -76,8 +84,8 @@ describe("lookout check", () => {
       assert.equal(result.stderr, "");
       assert.equal(result.stdout, [
         HEADER,
-        "alpha | ready | 3/6 | ✓ | ✓ | ✓ | ✗ | ✗ | ✗",
-        "beta | not checked | 0/6 | ✗ | ✗ | ✗ | ✗ | ✗ | ✗",
+        READY_ROW,
+        "beta | not checked | code | 0/11 | – | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗",
         TOTALS,
         "",
       ].join("\n"));
@@ -91,8 +99,8 @@ describe("lookout check", () => {
         assert.equal(result.code, 0, result.stderr);
         assert.equal(result.stdout, [
           HEADER,
-          "alpha | ready | 3/6 | yes | yes | yes | no | no | no",
-          "beta | not checked | 0/6 | no | no | no | no | no | no",
+          READY_ROW.replaceAll("✓", "yes").replaceAll("✗", "no"),
+          "beta | not checked | code | 0/11 | – | no | no | no | no | no | no | no | no | no | no | no",
           TOTALS,
           "",
         ].join("\n"));
@@ -107,11 +115,15 @@ describe("lookout check", () => {
       const report = JSON.parse(result.stdout) as Record<string, unknown>;
       assert.deepEqual(Object.keys(report), ["checked_at", "totals", "repositories"]);
       assert.equal(report.checked_at, "2026-11-28T12:00:00.000Z");
-      assert.deepEqual(report.totals, { ready: 1, partly_ready: 0, not_ready: 0, check_failed: 0, not_checked: 1 });
-      assert.deepEqual((report.repositories as Array<{ id: string; reason?: string }>).map(({ id, reason }) => [id, reason]), [
-        ["alpha", undefined],
-        ["beta", "no usable local path in Charts"],
+      assert.deepEqual(report.totals, { fully_ready: 0, ready: 1, not_ready: 0, check_failed: 0, not_checked: 1 });
+      type Row = { id: string; reason?: string; profile: string; guidance_tokens: number | null; total: number; checks: unknown[] };
+      const rows = report.repositories as Row[];
+      assert.deepEqual(rows.map(({ id, reason, profile, guidance_tokens, total }) => [id, reason, profile, guidance_tokens, total]), [
+        ["alpha", undefined, "code", TOKENS, 11],
+        ["beta", "no usable local path in Charts", "code", null, 11],
       ]);
+      assert.ok(rows.every((row) => row.checks.length === row.total));
+      assert.doesNotMatch(result.stdout, /partly|CONSTITUTION/);
       assert.equal(await readFile(join(result.state, "readiness.json"), "utf8"), result.stdout);
     });
   });
@@ -175,7 +187,7 @@ describe("lookout check", () => {
         totals: Record<string, number>;
         repositories: Array<{ id: string; status: string; passed: number; checks: Array<{ passed: boolean }>; reason?: string }>;
       };
-      assert.deepEqual(report.totals, { ready: 0, partly_ready: 0, not_ready: 0, check_failed: 1, not_checked: 1 });
+      assert.deepEqual(report.totals, { fully_ready: 0, ready: 0, not_ready: 0, check_failed: 1, not_checked: 1 });
       const [gone] = report.repositories;
       assert.deepEqual([gone?.id, gone?.status, gone?.passed], ["gone", "check failed", 0]);
       assert.ok(gone?.checks.every((check) => !check.passed));
@@ -204,7 +216,7 @@ describe("lookout check", () => {
     await withCharts({ private: [] }, async (run) => {
       const result = await run(["check"]);
       assert.equal(result.code, 0, result.stderr);
-      assert.equal(result.stdout, `${HEADER}\nTotals: ready 0, partly ready 0, not ready 0, check failed 0, not checked 0\n`);
+      assert.equal(result.stdout, `${HEADER}\nTotals: fully ready 0, ready 0, not ready 0, check failed 0, not checked 0\n`);
     });
   });
 
@@ -241,11 +253,8 @@ describe("lookout check", () => {
   });
 });
 
-/** A Git that reads `readyFiles` without CONTRIBUTING.md, so a ready repository becomes partly ready. */
-const partlyGit: GitRunner = async (command, args, options) => {
-  if (args[0] === "cat-file" && (args.at(-1) ?? "").endsWith(":CONTRIBUTING.md")) return { code: 0, stdout: "", stderr: "" };
-  return readyGit(command, args, options);
-};
+/** A Git that reads `readyFiles` with an empty CONTRIBUTING.md, so a ready repository becomes not ready. */
+const notReadyGit: GitRunner = fakeTreeGit({ ...readyFiles, "CONTRIBUTING.md": "" }, { "CLAUDE.md": "AGENTS.md" });
 
 const threeRepositories: Catalogs = {
   private: [
@@ -267,19 +276,19 @@ describe("lookout check <id>", () => {
       const path = join(full.state, "readiness.json");
       const before = JSON.parse(await readFile(path, "utf8")) as SavedReport;
 
-      const one = await run(["check", "beta", "--json"], { git: partlyGit, now: "2026-11-29T08:30:00.000Z" });
+      const one = await run(["check", "beta", "--json"], { git: notReadyGit, now: "2026-11-29T08:30:00.000Z" });
       assert.equal(one.code, 0, one.stderr);
       const after = JSON.parse(await readFile(path, "utf8")) as SavedReport;
       const row = JSON.parse(one.stdout) as SavedRow;
       assert.deepEqual(row, after.repositories[1]);
-      assert.deepEqual([row.id, row.status, row.checked_at], ["beta", "partly ready", "2026-11-29T08:30:00.000Z"]);
+      assert.deepEqual([row.id, row.status, row.checked_at], ["beta", "not ready", "2026-11-29T08:30:00.000Z"]);
 
       assert.equal(after.checked_at, before.checked_at);
       assert.deepEqual(after.repositories.map(({ id }) => id), ["alpha", "beta", "gamma"]);
       for (const index of [0, 2]) {
         assert.equal(JSON.stringify(after.repositories[index]), JSON.stringify(before.repositories[index]));
       }
-      assert.deepEqual(after.totals, { ready: 2, partly_ready: 1, not_ready: 0, check_failed: 0, not_checked: 0 });
+      assert.deepEqual(after.totals, { fully_ready: 0, ready: 2, not_ready: 1, check_failed: 0, not_checked: 0 });
       assert.deepEqual(await readdir(full.state), ["readiness.json"]);
     });
   });
@@ -289,7 +298,7 @@ describe("lookout check <id>", () => {
       assert.equal((await run(["check"])).code, 0);
       const result = await run(["check", "gamma"]);
       assert.equal(result.code, 0, result.stderr);
-      assert.equal(result.stdout, `${HEADER}\ngamma | ready | 3/6 | ✓ | ✓ | ✓ | ✗ | ✗ | ✗\n`);
+      assert.equal(result.stdout, `${HEADER}\n${READY_ROW.replace("alpha", "gamma")}\n`);
     });
   });
 
@@ -331,6 +340,55 @@ describe("lookout check <id>", () => {
       const result = await run(["check", "alpha", "beta", "--json"]);
       assert.equal(result.code, 1);
       assert.equal(JSON.parse(result.stdout).error.code, "usage");
+    });
+  });
+});
+
+describe("lookout check: profiles and earlier reports", () => {
+  const tagged: Catalogs = {
+    private: [
+      { type: "repository", id: "config-repo", remote: "https://example.test/config.git", tags: ["config"] },
+      { type: "repository", id: "infra-repo", remote: "https://example.test/infra.git", tags: ["infrastructure"] },
+    ],
+  };
+
+  test("gives each row the profile from its tags, counts only applicable checks, and marks the others –", async () => {
+    await withCharts(tagged, async (run) => {
+      const result = await run(["check", "--json"]);
+      assert.equal(result.code, 0, result.stderr);
+      const report = JSON.parse(result.stdout) as { repositories: Array<{ id: string; profile: string; total: number; status: string; checks: Array<{ name: string }> }> };
+      const config = report.repositories.find((row) => row.id === "config-repo");
+      assert.equal(config?.profile, "config");
+      assert.equal(config?.total, 8);
+      assert.deepEqual(config?.checks.filter(({ name }) => ["glossary", "verify-command", "adr"].includes(name)), []);
+      assert.equal(report.repositories.find((row) => row.id === "infra-repo")?.profile, "infra");
+
+      const text = await run(["show"]);
+      assert.match(text.stdout, /^config-repo \| ready \| config \| 7\/8 \| \d+\/1500 \| ✓ \| ✓ \| ✓ \| – \| – \| ✓ \| ✓ \| – \| ✗ \| ✓ \| ✓$/m);
+    });
+  });
+
+  test("counts a saved 1.x report as no report: show says so and check <id> fails with no-report", async () => {
+    await withCharts(twoRepositories, async (run) => {
+      const state = (await run(["show"])).state;
+      await mkdir(state, { recursive: true });
+      const oldReport = {
+        checked_at: "2026-11-27T08:00:00.000Z",
+        totals: { ready: 1, partly_ready: 0, not_ready: 0, check_failed: 0, not_checked: 0 },
+        repositories: [{
+          id: "alpha", status: "ready", passed: 3, total: 6, checked_at: "2026-11-27T08:00:00.000Z",
+          checks: ["README.md", "CONTRIBUTING.md", "AGENTS.md or CLAUDE.md", "GLOSSARY.md or GLOSSARY-MAP.md", "docs/adr/ contains a file", "CONSTITUTION.md"]
+            .map((name, index) => ({ name, kind: index < 3 ? "required" : "recommended", passed: index < 3 })),
+        }],
+      };
+      await writeFile(join(state, "readiness.json"), JSON.stringify(oldReport));
+      const show = await run(["show"]);
+      assert.equal(show.code, 0);
+      assert.equal(show.stdout, "No readiness report yet; run `lookout check`.\n");
+      assert.equal((await run(["show", "--json"])).stdout, "{\"report\":null}\n");
+      const one = await run(["check", "alpha", "--json"]);
+      assert.equal(one.code, 1);
+      assert.equal(JSON.parse(one.stdout).error.code, "no-report");
     });
   });
 });

@@ -6,7 +6,9 @@
 import { ChartCommandError, showChart } from "./charts.ts";
 import { ERROR_EXIT_CODE, errorOutput, lookoutError } from "./errors.ts";
 import { chartsFacts, treeFacts, type RepositoryFacts } from "./facts.ts";
-import { fixHint, isCheckName, type CheckName } from "./hints.ts";
+import type { Evaluation } from "./checks.ts";
+import { CHECK_PATHS, fixHint, isCheckName } from "./hints.ts";
+import { GUIDANCE_LIMITS } from "./profiles.ts";
 import { readReadiness, writeReadiness, type CheckKind, type ReadinessRepository } from "./readiness-file.ts";
 import {
   checkRepository,
@@ -24,25 +26,17 @@ export const NO_SAVED_REPORT_NOTE = "No saved report; run `lookout check` to sav
 /** The text `suggest` prints when every check passes. */
 export const NOTHING_TO_SUGGEST = "Nothing to suggest.";
 
-/** The path or folder each check looks for. */
-export const CHECK_PATHS: Readonly<Record<CheckName, string>> = {
-  "README.md": "README.md",
-  "CONTRIBUTING.md": "CONTRIBUTING.md",
-  "AGENTS.md or CLAUDE.md": "AGENTS.md or CLAUDE.md",
-  "GLOSSARY.md or GLOSSARY-MAP.md": "GLOSSARY.md or GLOSSARY-MAP.md",
-  "docs/adr/ contains a file": "docs/adr/",
-  "CONSTITUTION.md": "CONSTITUTION.md",
-};
-
 /** One failed check, as `suggest` lists it. */
-export type MissingCheck = { check: string; kind: CheckKind; path: string; hint: string };
+export type MissingCheck = { check: string; kind: CheckKind; path: string; hint: string; details: string[] };
 
 /** What `suggest --json` prints. An unread repository has a reason instead of `missing` and `facts`. */
 export type SuggestOutput = {
   id: string;
   status: ReadinessRepository["status"];
+  profile: ReadinessRepository["profile"];
   passed: number;
   total: number;
+  guidance_tokens: number | null;
   checked_at: string;
   reason?: string;
   missing?: MissingCheck[];
@@ -50,8 +44,8 @@ export type SuggestOutput = {
   report_updated: boolean;
 };
 
-/** Every failed check of a read row, required ones first, each with its path and fix hint. */
-export function missingChecks(row: ReadinessRepository): MissingCheck[] {
+/** Every failed check of a read row, required ones first, each with its path, fix hint, and what the check found. */
+export function missingChecks(row: ReadinessRepository, evaluation?: Evaluation): MissingCheck[] {
   const failed = row.checks.filter((check) => !check.passed);
   return [...failed.filter((check) => check.kind === "required"), ...failed.filter((check) => check.kind === "recommended")]
     .map(({ name, kind }) => ({
@@ -59,6 +53,7 @@ export function missingChecks(row: ReadinessRepository): MissingCheck[] {
       kind,
       path: isCheckName(name) ? CHECK_PATHS[name] : name,
       hint: fixHint(name) ?? "",
+      details: evaluation?.checks.find((check) => check.name === name)?.details ?? [],
     }));
 }
 
@@ -66,13 +61,26 @@ function read(row: ReadinessRepository): boolean {
   return row.status !== "check failed" && row.status !== "not checked";
 }
 
-/** The suggestion for a checked row and its facts, in the R8 shape. */
-export function suggestion(row: ReadinessRepository, facts: RepositoryFacts | undefined, reportUpdated: boolean): SuggestOutput {
-  const head = { id: row.id, status: row.status, passed: row.passed, total: row.total, checked_at: row.checked_at };
+/** The suggestion for a checked row, its evaluation, and its facts. */
+export function suggestion(
+  row: ReadinessRepository,
+  facts: RepositoryFacts | undefined,
+  reportUpdated: boolean,
+  evaluation?: Evaluation,
+): SuggestOutput {
+  const head = {
+    id: row.id,
+    status: row.status,
+    profile: row.profile,
+    passed: row.passed,
+    total: row.total,
+    guidance_tokens: row.guidance_tokens,
+    checked_at: row.checked_at,
+  };
   if (!read(row) || facts === undefined) {
     return { ...head, reason: row.reason ?? "Could not read repository", report_updated: reportUpdated };
   }
-  return { ...head, missing: missingChecks(row), facts, report_updated: reportUpdated };
+  return { ...head, missing: missingChecks(row, evaluation), facts, report_updated: reportUpdated };
 }
 
 function list(values: readonly string[]): string {
@@ -90,6 +98,7 @@ export function suggestionText(output: SuggestOutput): string {
   const lines = [
     `Repository: ${output.id}`,
     `Status: ${output.status}, ${output.passed}/${output.total} passed`,
+    `Profile: ${output.profile}`,
   ];
   if (output.reason !== undefined) lines.push(`Reason: ${output.reason}`);
   if (output.missing !== undefined) {
@@ -99,17 +108,20 @@ export function suggestionText(output: SuggestOutput): string {
       lines.push("Missing:");
       for (const missing of output.missing) {
         lines.push(`- ${missing.check} (${missing.kind}, path ${missing.path})`, `  ${missing.hint}`);
+        for (const detail of missing.details) lines.push(`  · ${detail}`);
       }
     }
   }
   if (output.facts !== undefined) {
-    const { guidance, scripts, languages, charts } = output.facts;
+    const { guidance, scripts, languages, tokens, charts } = output.facts;
     const sources = Object.entries(scripts).map(([source, names]) => `${source}: ${list(names)}`);
     const counts = languages.top.map(({ language, files }) => `${language} ${files}`);
     lines.push(
       "",
       "Facts:",
       `Guidance: ${list(guidance.files)}; ADR files: ${guidance.adr_files}; docs: ${list(guidance.docs)}`,
+      `Guidance tokens: ${tokens.total} of ${tokens.budget} budget, ${tokens.ceiling} ceiling;`
+        + ` root ${tokens.root}, imports ${tokens.imports}, nested ${tokens.nested}, skills ${tokens.skills}`,
       `Scripts: ${sources.length === 0 ? "none" : sources.join("; ")}`,
       `Languages: ${list(counts)}${languages.partial ? " (partial)" : ""}`,
       `Charts: system ${value(charts.system)}; tags ${value(charts.tags)}; depends on ${value(charts["depends-on"])}`,
@@ -160,12 +172,17 @@ export async function runSuggest(args: string[], dependencies: ReadinessDependen
     if (!lookup.listed || (lookup.entry.type !== undefined && lookup.entry.type !== "repository")) {
       return fail("unknown-repository", `Charts does not list a repository with the ID ${id}`, { id });
     }
-    const { row, inspected } = await checkRepository({ ...lookup.entry, id }, dependencies, treeFacts);
+    const { row, evaluation, inspected } = await checkRepository({ ...lookup.entry, id }, dependencies, treeFacts);
     const directory = dependencies.stateDirectory ?? defaultStateDirectory(dependencies.environment, dependencies.homeDirectory);
     const saved = readReadiness(directory);
     if (saved !== undefined) writeReadiness(directory, replaceRow(saved, row));
-    const facts = inspected === undefined ? undefined : { ...inspected, charts: chartsFacts(lookup.entry) };
-    const output = suggestion(row, facts, saved !== undefined);
+    const facts = inspected === undefined || evaluation === undefined ? undefined : {
+      ...inspected,
+      profile: row.profile,
+      tokens: { ...evaluation.guidance, ...GUIDANCE_LIMITS[row.profile] },
+      charts: chartsFacts(lookup.entry),
+    };
+    const output = suggestion(row, facts, saved !== undefined, evaluation);
     if (json) {
       stdout(`${JSON.stringify(output)}\n`);
       if (saved === undefined) stderr(`${NO_SAVED_REPORT_NOTE}\n`);
