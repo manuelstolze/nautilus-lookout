@@ -14,7 +14,7 @@
   </picture>
 </p>
 
-The Lookout checks whether the repositories in Charts are ready for agents to work in. For each repository, it looks for the agreed files and guidance, such as a README, contribution guide, and agent instructions, and gives it a status: `ready`, `partly ready`, `not ready`, `check failed`, or `not checked`. It saves the latest report, which other modules read with `lookout show --json`.
+The Lookout checks whether the repositories in Charts are ready for agents to work in. For each repository, it picks a profile from the repository's Charts tags, checks the agreed files and what the guidance contains, such as a README, contribution guide, agent instructions, a command to verify work, and agent skills, estimates how many tokens agents load at startup, and gives it a status: `fully ready`, `ready`, `not ready`, `check failed`, or `not checked`. A failed required check always makes a repository `not ready`. It saves the latest report, which other modules read with `lookout show --json`.
 
 ## Service map
 
@@ -36,7 +36,7 @@ The Lookout needs Charts for the list of repositories and reaches it only throug
 
 `lookout view` is the Lookout's own terminal view of the saved report. It shows the totals, a list of repositories with their marks, and the selected repository's checks with fix hints. Press `1` to `5` to show only some statuses, `/` to filter by ID, `s` to check every repository, and `c` to re-check the selected one. On a checked repository that fails a check, the fix key `f` runs `bridge specify <id> --readiness --json`, which opens an agent session that drafts a change to make the repository agent-ready, and the status bar names the space where it opened. The Lookout finds `bridge` on `PATH`, or through `NAUTILUS_BRIDGE`, and uses it only at version `^3.1`; without it, the view hides the key ([nautilus-bridge ADR 0036](https://github.com/manuelstolze/nautilus-bridge/blob/main/docs/adr/0036-the-bridge-and-the-lookout-call-each-other-through-their-commands.md)). [docs/structure.md](docs/structure.md#lookout-view---json) describes the screen and its keys.
 
-`lookout suggest <id>` helps fix one repository. It reads the repository's default branch fresh, replaces its row in the saved report, and prints every failed check, required ones first, with the missing path and its fix hint. Beside them, it prints facts that help draft the fix: the guidance files the repository already has, its script, Makefile target, and justfile recipe names, its top five languages, and its description, system, tags, and dependencies from Charts. It writes nothing to the repository and runs none of its files; with `--json`, the Bridge can use the result to draft a change. Without a saved report, it still prints the suggestions and notes that no report was updated.
+`lookout suggest <id>` helps fix one repository. It reads the repository's default branch fresh, replaces its row in the saved report, and prints every failed check, required ones first, with the path it looks at, its fix hint, and what it found, such as broken links or the commands the repository offers. Beside them, it prints facts that help draft the fix: the profile, the startup guidance tokens split into root, imports, nested, and skills, the guidance files the repository already has, its script, Makefile target, and justfile recipe names, its top five languages, and its description, system, tags, and dependencies from Charts. It writes nothing to the repository and runs none of its files; with `--json`, the Bridge can use the result to draft a change. Without a saved report, it still prints the suggestions and notes that no report was updated.
 
 ## Commands
 
@@ -50,7 +50,7 @@ The Lookout needs Charts for the list of repositories and reaches it only throug
 | `lookout describe --json` | Lists every command, option, output field, and error code |
 | `lookout --version [--json]` | Prints the module name and version |
 
-[docs/readiness.md](docs/readiness.md) describes the checks, how repositories are read, and the report. [docs/structure.md](docs/structure.md) describes the layout and every command's output.
+[docs/readiness.md](docs/readiness.md) describes the profiles, the checks, the statuses, the startup guidance count, how repositories are read, and the report. [docs/structure.md](docs/structure.md) describes the layout and every command's output.
 
 ## Setup
 
@@ -71,6 +71,6 @@ Add `~/.local/bin` to `PATH` in your shell profile if it is not there yet. To us
 - [CONTRIBUTING.md](CONTRIBUTING.md): conventions, tooling, and checks.
 - [GLOSSARY.md](GLOSSARY.md): the terms.
 - [docs/structure.md](docs/structure.md): the layout and commands.
-- [docs/readiness.md](docs/readiness.md): the checks and the report.
+- [docs/readiness.md](docs/readiness.md): the profiles, the checks, the statuses, the startup guidance count, and the report.
 - [docs/adr/](docs/adr/README.md): the architecture decisions.
 - [docs/constitution-history.md](docs/constitution-history.md): earlier versions of the constitution.
