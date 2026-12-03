@@ -38,7 +38,7 @@ brand/                  the shared Nautilus brand and the Lookout icon
 
 ## Commands
 
-Every command takes `--json`, which may stand anywhere. Errors go to standard error as text, or to standard output as `{"error": {"code", "message", "details"}}` with `--json`, and exit with code 1. `lookout describe --json` lists every command, option, output field, and error code.
+Every command takes `--json`, which may stand anywhere. Errors go to standard error as text, or to standard output as `{"error": {"code", "message", "details"}}` with `--json`, and exit with code 1. [Errors](#errors) lists the error codes. `lookout describe --json` lists every command, option, output field, and error code.
 
 ### `lookout check [<id>] [--json]`
 
@@ -166,6 +166,20 @@ Prints the module, its error codes, and its commands, with their options, output
 ### `lookout --version [--json]`
 
 Prints `lookout <version>`, or `{"module": "lookout", "version": "<version>"}` with `--json`. The version comes from `package.json`.
+
+## Errors
+
+Every error exits with code 1. With `--json`, the error goes to standard output as `{"error": {"code", "message", "details"}}`; without it, the message goes to standard error.
+
+| Code | Exit code | When |
+| --- | --- | --- |
+| `usage` | 1 | The command, an argument, or an option is invalid, such as an unknown command or option, a missing `<id>`, or `--json` given twice. |
+| `external` | 1 | Charts is missing, or Charts, Git, or the state folder failed, such as an unreadable saved report. An error code from Charts that the Lookout does not know also becomes `external`. |
+| `module-version-unsupported` | 1 | The version of Charts is outside `^3.0`; `check` and `suggest` stop before they read a repository. |
+| `unsupported-runtime` | 1 | Node is older than the version that `package.json` requires, 26 or later; `bin/lookout.js` checks it before it loads the TypeScript files. |
+| `unknown-repository` | 1 | Charts lists no repository with the ID given to `check <id>` or `suggest <id>`. |
+| `no-report` | 1 | `check <id>` finds no saved report; run `lookout check` first. |
+| `no-terminal` | 1 | `lookout view` has no interactive terminal on standard input and output. |
 
 ## Environment
 
