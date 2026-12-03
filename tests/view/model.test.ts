@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { READINESS_CHECK_NAMES } from "../../src/readiness/readiness-file.ts";
+import { CHECK_NAMES } from "../../src/readiness/profiles.ts";
 import {
   activeNotice,
   applyRefresh,
@@ -41,31 +41,34 @@ function shownIds(current: ViewState): string[] {
 
 describe("the readiness model, ported from the Bridge's readiness-screen tests", () => {
   test("the example report has the change owner's totals", () => {
-    assert.deepEqual(exampleReport().totals, { ready: 9, partly_ready: 11, not_ready: 0, check_failed: 0, not_checked: 7 });
+    assert.deepEqual(exampleReport().totals, { fully_ready: 2, ready: 7, not_ready: 11, check_failed: 0, not_checked: 7 });
   });
 
   test("rows put checked repositories first, worst first, then those not checked or failed", () => {
     const rows = readinessRows(exampleReport());
     assert.equal(rows.length, 27);
     assert.equal(rows[0].repository.id, "backstage-templates");
-    assert.equal(rows[0].repository.status, "partly ready");
+    assert.equal(rows[0].repository.status, "not ready");
     const herdr = rows.findIndex((row) => row.repository.id === "herdr-config");
-    const lastPartly = rows.map((row) => row.repository.status).lastIndexOf("partly ready");
-    assert.ok(herdr > lastPartly);
+    const lastNotReady = rows.map((row) => row.repository.status).lastIndexOf("not ready");
+    assert.ok(herdr > lastNotReady);
+    const firstFully = rows.findIndex((row) => row.repository.status === "fully ready");
+    assert.ok(firstFully > rows.map((row) => row.repository.status).lastIndexOf("ready"));
     const checked = rows.filter((row) => row.section === "checked").map((row) => row.repository.id);
     assert.equal(checked.length, 20);
     assert.deepEqual(rows.filter((row) => row.section === "other").map((row) => row.repository.id), NOT_CHECKED_IDS);
     assert.deepEqual(rows.slice(20).map((row) => row.section), Array(7).fill("other"));
   });
 
-  test("rows order not ready before partly ready and check failed before not checked", () => {
+  test("rows order not ready before ready and fully ready, and check failed before not checked", () => {
     const report = exampleReport();
     report.repositories.push(
       { ...report.repositories[0], id: "zz-none", status: "not ready" },
       { ...report.repositories[0], id: "zz-failed", status: "check failed", reason: "offline" },
     );
     const rows = readinessRows(report).map((row) => row.repository.id);
-    assert.equal(rows[0], "zz-none");
+    assert.ok(rows.indexOf("zz-none") < rows.indexOf("herdr-config"));
+    assert.equal(rows[11], "zz-none");
     assert.equal(rows[21], "zz-failed");
     assert.equal(rows[22], NOT_CHECKED_IDS[0]);
     assert.deepEqual(readinessRows(undefined), []);
@@ -74,30 +77,36 @@ describe("the readiness model, ported from the Bridge's readiness-screen tests",
 
   test("pass counts cover the checked repositories with short labels", () => {
     const counts = checkPassCounts(exampleReport());
-    assert.deepEqual(counts.map((count) => count.name), [...READINESS_CHECK_NAMES]);
-    assert.deepEqual(counts.map((count) => count.label), ["README", "CONTRIBUTING", "AGENTS/CLAUDE", "GLOSSARY", "ADRs", "CONSTITUTION"]);
+    assert.deepEqual(counts.map((count) => count.name), [...CHECK_NAMES]);
+    assert.deepEqual(counts.map((count) => count.label), [
+      "README", "CONTRIBUTING", "AGENTS/CLAUDE", "GLOSSARY", "verify", "ceiling", "links", "ADRs", "skills", "index", "budget",
+    ]);
     const byLabel = Object.fromEntries(counts.map((count) => [count.label, `${count.passed}/${count.total}`]));
     assert.equal(byLabel.README, "20/20");
-    assert.equal(byLabel.GLOSSARY, "6/20");
-    assert.deepEqual(counts.map((count) => count.kind), ["required", "required", "required", "recommended", "recommended", "recommended"]);
+    assert.equal(byLabel.links, "6/20");
+    assert.deepEqual(counts.map((count) => count.kind), [
+      "required", "required", "required", "required", "required", "required",
+      "recommended", "recommended", "recommended", "recommended", "recommended",
+    ]);
     assert.deepEqual(checkPassCounts(undefined), []);
   });
 
   test("kind counts come from each check's kind", () => {
     const herdr = exampleReport().repositories.find((repository) => repository.id === "herdr-config");
     assert.ok(herdr);
-    assert.deepEqual(kindCounts(herdr), { required: { passed: 3, total: 3 }, recommended: { passed: 0, total: 3 } });
+    assert.deepEqual(kindCounts(herdr), { required: { passed: 6, total: 6 }, recommended: { passed: 2, total: 5 } });
   });
 
   test("every known check has a label and a hint, and an unknown check has no hint", () => {
-    for (const name of READINESS_CHECK_NAMES) {
+    for (const name of CHECK_NAMES) {
       assert.ok(CHECK_LABELS[name]);
       assert.ok(fixHint(name));
     }
     assert.equal(Object.hasOwn(CHECK_LABELS, "## Agent skills heading"), false);
     assert.equal(fixHint("## Agent skills heading"), undefined);
-    assert.equal(fixHint("docs/adr/ contains a file"), "Add at least one file to docs/adr/.");
+    assert.equal(fixHint("adr"), "Add at least one file to docs/adr/.");
     assert.equal(fixHint("SECURITY.md"), undefined);
+    assert.equal(fixHint("CONSTITUTION.md"), undefined);
     assert.equal(checkLabel("SECURITY.md"), "SECURITY.md");
   });
 
@@ -122,9 +131,9 @@ describe("the status filter", () => {
   });
 
   test("keys 1 to 5 toggle their statuses, kept in the overview's order", () => {
-    assert.deepEqual(press(state(), "5", "1").statusFilter, ["ready", "not checked"]);
+    assert.deepEqual(press(state(), "5", "1").statusFilter, ["fully ready", "not checked"]);
     assert.deepEqual(press(state(), "1", "1").statusFilter, []);
-    assert.deepEqual(press(state(), "2", "4").statusFilter, ["partly ready", "check failed"]);
+    assert.deepEqual(press(state(), "2", "4").statusFilter, ["ready", "check failed"]);
     assert.deepEqual(shownIds(press(state(), "4", "5")), ["delta", "LOOKING-glass", "epsilon", "zeta"]);
   });
 });
@@ -143,9 +152,9 @@ describe("the text filter", () => {
   });
 
   test("combining it with the status filter shows the intersection, and the counts stay the same", () => {
-    const both = press(state(), "/", "l", "o", "o", "k", "enter", "1");
-    assert.deepEqual(shownIds(both), ["nautilus-lookout"]);
-    assert.equal(listTitle(both), "Repositories (1 of 10) /look");
+    const both = press(state(), "/", "l", "o", "o", "k", "enter", "2");
+    assert.deepEqual(shownIds(both), ["Lookbook", "nautilus-lookout"]);
+    assert.equal(listTitle(both), "Repositories (2 of 10) /look");
     assert.deepEqual(both.report?.totals, state().report?.totals);
   });
 
@@ -166,7 +175,7 @@ describe("the selection", () => {
     const reordered = exampleReport();
     const herdr = reordered.repositories.find((repository) => repository.id === "herdr-config");
     assert.ok(herdr);
-    herdr.status = "partly ready";
+    herdr.status = "not ready";
     herdr.checks[3].passed = false;
     reordered.repositories.reverse();
     assert.equal(applyRefresh(current, reordered).selected, "herdr-config");
@@ -210,10 +219,10 @@ describe("the keys", () => {
 
   test("Esc clears the text filter, then the status filter, then quits", () => {
     const filtered = press(state(), "1", "/", "a", "enter");
-    assert.deepEqual([filtered.textFilter, filtered.statusFilter], ["a", ["ready"]]);
+    assert.deepEqual([filtered.textFilter, filtered.statusFilter], ["a", ["fully ready"]]);
     const first = handleKey(filtered, "escape", GEOMETRY);
     assert.equal(first.effect, undefined);
-    assert.deepEqual([first.state.textFilter, first.state.statusFilter], ["", ["ready"]]);
+    assert.deepEqual([first.state.textFilter, first.state.statusFilter], ["", ["fully ready"]]);
     const second = handleKey(first.state, "escape", GEOMETRY);
     assert.equal(second.effect, undefined);
     assert.deepEqual([second.state.textFilter, second.state.statusFilter], ["", []]);
@@ -265,7 +274,7 @@ describe("the keys", () => {
     for (const key of ["s", "c"]) assert.deepEqual(handleKey(checking, key, GEOMETRY), { state: checking }, key);
   });
 
-  test("f opens a specify session on a partly ready row and on a ready row without a glossary", () => {
+  test("f opens a specify session on ready rows that fail a recommended check", () => {
     for (const id of ["Lookbook", "nautilus-lookout"]) {
       const result = handleKey(state({ fixAvailable: true, selected: id }), "f", GEOMETRY);
       assert.deepEqual(result.effect, { type: "fix", id }, id);
@@ -273,7 +282,7 @@ describe("the keys", () => {
     }
   });
 
-  test("f starts nothing on check failed, not checked, and 6-of-6 rows, or while a fix runs", () => {
+  test("f starts nothing on check failed, not checked, and fully ready rows, or while a fix runs", () => {
     for (const id of ["delta", "epsilon", "alpha"]) {
       const current = state({ fixAvailable: true, selected: id });
       assert.deepEqual(handleKey(current, "f", GEOMETRY), { state: current }, id);
@@ -287,7 +296,7 @@ describe("the keys", () => {
     assert.deepEqual(handleKey(unavailable, "f", GEOMETRY), { state: unavailable });
     const running = state({ fixAvailable: true, fixRunning: true, selected: "Lookbook" });
     assert.deepEqual(handleKey(running, "s", GEOMETRY).effect, { type: "check" });
-    assert.equal(press(running, "j").selected, "alpha");
+    assert.equal(press(running, "j").selected, "nautilus-lookout");
   });
 
   test("a failed fix run's notice clears on the next key, and an opened one keeps its 5 seconds", () => {

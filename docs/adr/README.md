@@ -24,3 +24,4 @@ Each ADR with its status, as its frontmatter holds it:
 - [ADR 0002: The Lookout reads repositories through temporary shallow clones or the local default-branch ref](0002-read-repositories-through-temporary-shallow-clones.md) (accepted)
 - [ADR 0003: The view draws with Ink and React, without JSX](0003-the-view-draws-with-ink-and-react-without-jsx.md) (accepted)
 - [ADR 0004: The view uses its own palette](0004-the-view-uses-its-own-palette.md) (accepted)
+- [ADR 0005: Checks read the repository tree through one view](0005-checks-read-the-repository-tree-through-one-view.md) (accepted)

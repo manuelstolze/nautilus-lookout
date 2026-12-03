@@ -1,11 +1,21 @@
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
-import { mkdtemp, mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, readFile, readdir, rm, symlink, writeFile } from "node:fs/promises";
 import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { readRepositories, readRepository, type GitOptions, type GitRunner } from "../../src/readiness/readers.ts";
+import {
+  readRepositories,
+  readRepositoryWith,
+  type GitOptions,
+  type GitRunner,
+  type ReaderDependencies,
+} from "../../src/readiness/readers.ts";
+import type { RepoView } from "../../src/readiness/repo-view.ts";
+import type { JsonRecord } from "../../src/readiness/types.ts";
+import { runCli } from "../../src/adapters/cli.ts";
+import { chartsRunner, writeFakeCharts } from "../adapters/fake-charts.ts";
 
 function runGit(command: string, args: string[], options: GitOptions) {
   const result = spawnSync(command, args, {
@@ -45,9 +55,26 @@ async function makeRepository(directory: string): Promise<string> {
   return repository;
 }
 
-function contents(result: Awaited<ReturnType<typeof readRepository>>) {
+type Contents = { files: Map<string, string>; adrFiles: string[] };
+
+/** The README and the ADR files, read through the one view that `check` and `suggest` share. */
+async function rootContents(view: RepoView): Promise<Contents> {
+  const files = new Map<string, string>();
+  const readme = await view.read("README.md");
+  if (readme !== undefined) files.set("README.md", readme);
+  return { files, adrFiles: view.list().filter((path) => path.startsWith("docs/adr/")) };
+}
+
+async function readRepository(entry: JsonRecord, dependencies: ReaderDependencies) {
+  const outcome = await readRepositoryWith(entry, dependencies, rootContents);
+  return outcome.read.kind === "read" ? { ...outcome.read, contents: outcome.inspected } : outcome.read;
+}
+
+function contents(result: Awaited<ReturnType<typeof readRepository>>): Contents {
   assert.equal(result.kind, "read");
-  if (result.kind !== "read") throw new Error("expected repository contents");
+  if (result.kind !== "read" || !("contents" in result) || result.contents === undefined) {
+    throw new Error("expected repository contents");
+  }
   return result.contents;
 }
 
@@ -236,10 +263,170 @@ test("at most four repository reads run at the same time", async () => {
     const results = await readRepositories(Array.from({ length: 5 }, (_, index) => ({
       id: `repo-${index}`,
       remote: `https://example.test/repo-${index}.git`,
-    })), { git: fakeGit, temporaryDirectory: directory });
+    })), { git: fakeGit, temporaryDirectory: directory }, () => async (view) => view.list());
 
     assert.equal(results.length, 5);
     assert.equal(maximumClones, 4);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+/** A repository whose main branch holds symbolic links: one to AGENTS.md, one out of the tree, and a loop. */
+async function makeLinkedRepository(directory: string): Promise<string> {
+  const repository = await makeRepository(directory);
+  await symlink("AGENTS.md", join(repository, "CLAUDE.md"));
+  await symlink("../outside.md", join(repository, "ESCAPE.md"));
+  await symlink("LOOP-B.md", join(repository, "LOOP-A.md"));
+  await symlink("LOOP-A.md", join(repository, "LOOP-B.md"));
+  await mkdir(join(repository, ".agents", "skills", "engineering", "review"), { recursive: true });
+  await writeFile(join(repository, ".agents", "skills", "engineering", "review", "SKILL.md"), "---\nname: review\n---\n");
+  await mkdir(join(repository, ".claude", "skills"), { recursive: true });
+  await symlink("../../.agents/skills/engineering/review", join(repository, ".claude", "skills", "review"));
+  git(["-C", repository, "add", "."]);
+  git(["-C", repository, "-c", "user.name=Readiness Test", "-c", "user.email=readiness@example.test", "commit", "-m", "links"]);
+  return repository;
+}
+
+/** What the view says about each symbolic link of `makeLinkedRepository`. */
+async function linkFacts(view: RepoView) {
+  return {
+    claudeMode: view.mode("CLAUDE.md"),
+    agentsMode: view.mode("AGENTS.md"),
+    claude: await view.resolve("CLAUDE.md"),
+    claudeText: await view.read("CLAUDE.md"),
+    escape: await view.resolve("ESCAPE.md"),
+    escapeText: await view.read("ESCAPE.md"),
+    loop: await view.resolve("LOOP-A.md"),
+    skill: await view.resolve(".claude/skills/review/SKILL.md"),
+  };
+}
+
+const LINK_FACTS = {
+  claudeMode: "120000",
+  agentsMode: "100644",
+  claude: "AGENTS.md",
+  claudeText: "Instructions without a skills heading\n",
+  escape: undefined,
+  escapeText: undefined,
+  loop: undefined,
+  skill: ".agents/skills/engineering/review/SKILL.md",
+};
+
+test("the view gives a symbolic link mode 120000 and resolves it inside the tree, for a local ref and a clone", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "readiness-links-test-"));
+  try {
+    const repository = await makeLinkedRepository(directory);
+    const gitRunner: GitRunner = async (command, args, options) => runGit(command, args, options);
+    const local = await readRepositoryWith(
+      { id: "demo", local_path: repository, local_path_status: "ok", "default-branch": "main" },
+      { git: gitRunner },
+      linkFacts,
+    );
+    assert.deepEqual(local.inspected, LINK_FACTS);
+
+    const bare = join(directory, "remote.git");
+    git(["clone", "--bare", repository, bare]);
+    const temporaryDirectory = join(directory, "tmp");
+    await mkdir(temporaryDirectory);
+    const remote = await readRepositoryWith(
+      { id: "demo", remote: `file://${bare}`, "default-branch": "main" },
+      { git: gitRunner, temporaryDirectory },
+      linkFacts,
+    );
+    assert.deepEqual(remote.inspected, LINK_FACTS);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test("check, check <id>, and suggest leave a local checkout's working tree, index, and refs unchanged", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "readiness-unchanged-test-"));
+  try {
+    const repository = await makeLinkedRepository(directory);
+    git(["-C", repository, "checkout", "-b", "other"]);
+    await writeFile(join(repository, "README.md"), "other branch README\n");
+    await writeFile(join(repository, "CONTRIBUTING.md"), "staged change\n");
+    git(["-C", repository, "add", "CONTRIBUTING.md"]);
+    await writeFile(join(repository, "untracked.txt"), "untracked local file\n");
+    const snapshot = async () => JSON.stringify({
+      branch: git(["-C", repository, "symbolic-ref", "HEAD"]),
+      head: git(["-C", repository, "rev-parse", "HEAD"]),
+      refs: git(["-C", repository, "for-each-ref", "--format=%(refname) %(objectname)"]),
+      index: git(["-C", repository, "ls-files", "--stage"]),
+      status: git(["-C", repository, "status", "--porcelain=v1", "--untracked-files=all"]),
+      readme: await readFile(join(repository, "README.md"), "utf8"),
+    });
+    const before = await snapshot();
+
+    const local = { local_path: repository, local_path_status: "ok", "default-branch": "main" };
+    const charts = join(directory, "charts");
+    await writeFakeCharts(charts, { work: [{ type: "repository", id: "demo", ...local }] }, "3.0.0", { demo: local });
+    const calls: string[][] = [];
+    const run = async (args: string[]) => {
+      let stdout = "";
+      const code = await runCli(args, {
+        info: { module: "lookout", version: "2.0.0" },
+        runner: chartsRunner(),
+        environment: { NAUTILUS_CHARTS: charts },
+        homeDirectory: directory,
+        stateDirectory: join(directory, "state"),
+        readers: { git: async (command, gitArgs, options) => { calls.push(gitArgs); return runGit(command, gitArgs, options); } },
+        stdout: (text) => { stdout += text; },
+        stderr: () => {},
+      });
+      assert.equal(code, 0, stdout);
+      return stdout;
+    };
+    await run(["check", "--json"]);
+    await run(["check", "demo", "--json"]);
+    await run(["suggest", "demo", "--json"]);
+
+    assert.equal(await snapshot(), before);
+    assert.ok(calls.length > 0);
+    assert.ok(calls.every((args) => args[0] === "-C" && args[1] === repository));
+    assert.equal(calls.some((args) => args.includes("fetch") || args.includes("checkout")), false);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test("a blob-less clone fetches the blobs the checks read in one request first, and a full clone fetches none", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "readiness-prefetch-test-"));
+  try {
+    const tree = [
+      `100644 blob ${"1".repeat(40)}\tAGENTS.md`,
+      `120000 blob ${"2".repeat(40)}\tCLAUDE.md`,
+      `100644 blob ${"3".repeat(40)}\t.agents/skills/review/SKILL.md`,
+      `100644 blob ${"4".repeat(40)}\tservices/a/AGENTS.md`,
+      `100644 blob ${"5".repeat(40)}\tsrc/index.ts`,
+      `100644 blob ${"6".repeat(40)}\tnode_modules/pkg/AGENTS.md`,
+    ].map((line) => `${line}\0`).join("");
+    const run = async (refuseFilter: boolean) => {
+      const fetches: string[][] = [];
+      const fakeGit: GitRunner = async (_command, args) => {
+        if (args[0] === "clone") {
+          return refuseFilter && args.includes("--filter=blob:none")
+            ? { code: 128, stdout: "", stderr: "fatal: filter not supported\n" }
+            : { code: 0, stdout: "", stderr: "" };
+        }
+        if (args.includes("fetch")) fetches.push(args);
+        if (args[0] === "ls-tree") return { code: 0, stdout: tree, stderr: "" };
+        return { code: 0, stdout: "", stderr: "" };
+      };
+      const outcome = await readRepositoryWith(
+        { id: "demo", remote: "https://example.test/demo.git" },
+        { git: fakeGit, temporaryDirectory: directory },
+        async (view) => view.list().length,
+      );
+      assert.equal(outcome.inspected, 6);
+      return fetches;
+    };
+    const fetches = await run(false);
+    assert.equal(fetches.length, 1);
+    assert.deepEqual(fetches[0]?.filter((arg) => /^[0-9]{40}$/.test(arg)), ["1", "2", "3", "4"].map((digit) => digit.repeat(40)));
+    assert.ok(fetches[0]?.includes("--filter=blob:none") && fetches[0]?.includes("origin"));
+    assert.deepEqual(await run(true), []);
   } finally {
     await rm(directory, { recursive: true, force: true });
   }

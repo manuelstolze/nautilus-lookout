@@ -2,7 +2,6 @@ import { ChartCommandError, listCharts, showChart } from "./charts.ts";
 import { ERROR_EXIT_CODE, errorOutput, lookoutError } from "./errors.ts";
 import type { LookoutError } from "./errors.ts";
 import {
-  READINESS_CHECK_NAMES,
   readReadiness,
   writeReadiness,
   type ReadinessReport,
@@ -13,8 +12,9 @@ import { locateCharts } from "./modules.ts";
 import { stateDirectory as defaultStateDirectory } from "./state.ts";
 import { checkModuleVersion, MODULE_VERSION_RANGES } from "./versions.ts";
 import type { Environment, JsonRecord, ModuleLocation, Runner } from "./types.ts";
-import { checkReadiness } from "./checks.ts";
-import { readRepositories, readRepositoryWith, type Inspect, type ReaderDependencies } from "./readers.ts";
+import { evaluate, unreadChecks, type Evaluation } from "./checks.ts";
+import { CHECK_NAMES, GUIDANCE_LIMITS, profileFor, type Profile } from "./profiles.ts";
+import { readRepositories, readRepositoryWith, type InspectedRead, type Inspect, type ReaderDependencies } from "./readers.ts";
 
 export const READINESS_OPTIONS = ["--json", "--help", "-h"] as const;
 
@@ -31,15 +31,11 @@ export type ReadinessDependencies = {
 };
 
 function emptyTotals(): ReadinessTotals {
-  return { ready: 0, partly_ready: 0, not_ready: 0, check_failed: 0, not_checked: 0 };
+  return { fully_ready: 0, ready: 0, not_ready: 0, check_failed: 0, not_checked: 0 };
 }
 
-function totalKey(status: ReadinessReport["repositories"][number]["status"]): keyof ReadinessTotals {
-  if (status === "partly ready") return "partly_ready";
-  if (status === "not ready") return "not_ready";
-  if (status === "check failed") return "check_failed";
-  if (status === "not checked") return "not_checked";
-  return "ready";
+function totalKey(status: ReadinessRepository["status"]): keyof ReadinessTotals {
+  return status.replace(" ", "_") as keyof ReadinessTotals;
 }
 
 /** The hint for `check <id>` without a saved report. */
@@ -62,15 +58,26 @@ export function totalsOf(repositories: readonly ReadinessRepository[]): Readines
   return totals;
 }
 
-const HEADERS = ["Repository ID", "Status", "Passed", ...READINESS_CHECK_NAMES];
+const HEADERS = ["Repository ID", "Status", "Profile", "Passed", "Guidance tokens", ...CHECK_NAMES];
+
+/** The guidance tokens next to the profile's budget, such as `2400/3000`, or `–` when the repository was not read. */
+export function tokensText(repository: Pick<ReadinessRepository, "guidance_tokens" | "profile">): string {
+  return repository.guidance_tokens === null ? "–" : `${repository.guidance_tokens}/${GUIDANCE_LIMITS[repository.profile].budget}`;
+}
 
 function textRow(repository: ReadinessRepository, noColor: boolean): string {
   const mark = (passed: boolean): string => noColor ? (passed ? "yes" : "no") : (passed ? "✓" : "✗");
+  const results = new Map(repository.checks.map((check) => [check.name, check.passed]));
   return [
     repository.id,
     repository.status,
+    repository.profile,
     `${repository.passed}/${repository.total}`,
-    ...repository.checks.map((check) => mark(check.passed)),
+    tokensText(repository),
+    ...CHECK_NAMES.map((name) => {
+      const passed = results.get(name);
+      return passed === undefined ? "–" : mark(passed);
+    }),
   ].join(" | ");
 }
 
@@ -83,8 +90,8 @@ export function rowTable(repository: ReadinessRepository, noColor: boolean): str
 export function table(report: ReadinessReport, noColor: boolean): string {
   const rows = report.repositories.map((repository) => textRow(repository, noColor));
   const totals = [
+    `fully ready ${report.totals.fully_ready}`,
     `ready ${report.totals.ready}`,
-    `partly ready ${report.totals.partly_ready}`,
     `not ready ${report.totals.not_ready}`,
     `check failed ${report.totals.check_failed}`,
     `not checked ${report.totals.not_checked}`,
@@ -166,19 +173,62 @@ export async function supportedCharts(dependencies: ReadinessDependencies, fail:
   return charts;
 }
 
+/** A repository row from its read and, when it was read, the checks' evaluation. */
+function rowOf(
+  entry: JsonRecord,
+  profile: Profile,
+  outcome: InspectedRead<{ evaluation: Evaluation }>,
+  checkedAt: string,
+): ReadinessRepository {
+  const id = entry.id as string;
+  const evaluation = outcome.inspected?.evaluation;
+  if (outcome.read.kind !== "read" || evaluation === undefined) {
+    const checks = unreadChecks(profile);
+    const reason = outcome.read.kind === "read" ? "Could not read repository" : outcome.read.reason;
+    const status = outcome.read.kind === "read" ? "check failed" : outcome.read.kind;
+    return { id, status, profile, passed: 0, total: checks.length, checks, guidance_tokens: null, reason, checked_at: checkedAt };
+  }
+  return {
+    id,
+    status: evaluation.status,
+    profile,
+    passed: evaluation.passed,
+    total: evaluation.total,
+    checks: evaluation.checks.map(({ name, kind, passed }) => ({ name, kind, passed })),
+    guidance_tokens: evaluation.guidance.total,
+    checked_at: checkedAt,
+  };
+}
+
+/** The checks of one repository in its profile, run while its default branch can be read. */
+function evaluateIn(profile: Profile): Inspect<{ evaluation: Evaluation }> {
+  return async (view) => ({ evaluation: await evaluate(view, profile) });
+}
+
 /**
  * Reads and checks one Charts entry, the path of `check <id>` and `suggest`. When the repository was read,
- * `inspect` sees the same default branch, so one read gives both the row and what `inspect` returns.
+ * `inspect` sees the same default branch, so one read gives the row, the evaluation, and what `inspect` returns.
  */
 export async function checkRepository<T = never>(
   entry: JsonRecord,
   dependencies: ReadinessDependencies,
   inspect?: Inspect<T>,
-): Promise<{ row: ReadinessRepository; inspected?: T }> {
-  const { read, inspected } = await readRepositoryWith(entry, dependencies.readers, inspect);
+): Promise<{ row: ReadinessRepository; evaluation?: Evaluation; inspected?: T }> {
+  const profile = profileFor(entry.tags);
+  const check = evaluateIn(profile);
+  const outcome = await readRepositoryWith(entry, dependencies.readers ?? {}, async (view) => ({
+    ...(await check(view)),
+    inspected: inspect ? await inspect(view) : undefined,
+  }));
   const checkedAt = (dependencies.now ?? (() => new Date()))().toISOString();
-  const row = { id: entry.id as string, ...checkReadiness(read), checked_at: checkedAt };
-  return inspected === undefined ? { row } : { row, inspected };
+  const row = rowOf(entry, profile, outcome, checkedAt);
+  const evaluation = outcome.read.kind === "read" ? outcome.inspected?.evaluation : undefined;
+  const inspected = outcome.inspected?.inspected;
+  return {
+    row,
+    ...(evaluation === undefined ? {} : { evaluation }),
+    ...(inspected === undefined ? {} : { inspected }),
+  };
 }
 
 /** Reads and checks the given Charts entries; every row carries the time the reads ended. */
@@ -186,12 +236,13 @@ async function checkEntries(
   entries: JsonRecord[],
   dependencies: ReadinessDependencies,
 ): Promise<{ checkedAt: string; repositories: ReadinessRepository[] }> {
-  const reads = await readRepositories(entries, dependencies.readers);
+  const profiles = entries.map((entry) => profileFor(entry.tags));
+  const reads = await readRepositories(entries, dependencies.readers ?? {}, (_entry, index) => evaluateIn(profiles[index] ?? "code"));
   const checkedAt = (dependencies.now ?? (() => new Date()))().toISOString();
   const repositories = entries.map((entry, index) => {
     const read = reads[index];
     if (!read) throw new Error(`No repository read result for ${String(entry.id)}`);
-    return { id: entry.id as string, ...checkReadiness(read), checked_at: checkedAt };
+    return rowOf(entry, profiles[index] ?? "code", read, checkedAt);
   });
   return { checkedAt, repositories };
 }

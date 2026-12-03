@@ -22,3 +22,4 @@ The reasons are that a shallow clone reads what the remote's default branch hold
 - [Constitution rule I](../../CONSTITUTION.md#i-the-lookout-checks-repositories-and-writes-nothing-to-them) states the rule.
 - A check of a repository with a remote needs network access and Git credentials that work without a prompt; otherwise that repository is `check failed`.
 - At most four repositories are read at the same time, and each read stops after 60 seconds.
+- `check` and `suggest` read the clone or the ref through one tree view ([ADR 0005](0005-checks-read-the-repository-tree-through-one-view.md)).

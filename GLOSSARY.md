@@ -9,32 +9,52 @@ The Nautilus module, with the command `lookout`, that checks the agent readiness
 _Avoid_: readiness station, readiness tool
 
 **Agent readiness**:
-A status that shows whether a repository has the agreed files and guidance an agent needs to work there.
+A status that shows whether a repository has the agreed files and guidance an agent needs to work there, and whether that guidance is sharp and small enough.
 _Avoid_: AI readiness, AI ready, repository health
 
+**Profile**:
+The kind of repository the Lookout judges, `code`, `infra`, or `config`, chosen from its Charts tags; the strictest wins, and a repository without a tag is `code`. The profile decides which readiness checks apply, whether each is required or recommended, and the guidance budget and ceiling.
+_Avoid_: repository type, kind, category
+
 **Readiness check**:
-A check of one part of a repository's agent readiness, such as a non-empty `README.md`. It is either required or recommended. Unlike a prerequisite, it does not block a change.
+A check of one part of a repository's agent readiness, such as a non-empty `README.md` or a verify command named in `AGENTS.md`. In a repository's profile it is required, recommended, or does not apply. Unlike a prerequisite, it does not block a change.
 _Avoid_: prerequisite, requirement, rule
 
 **Required check**:
-A readiness check that decides a repository's status: `README.md`, `CONTRIBUTING.md`, and `AGENTS.md` or `CLAUDE.md`.
+A readiness check that a repository must pass to be ready in its profile, such as `readme`, `guidance`, and `guidance-ceiling`. A failed required check makes the repository not ready.
 _Avoid_: mandatory check
 
 **Recommended check**:
-A readiness check that counts toward the passed checks but does not change the status: a glossary, a file in `docs/adr/`, and `CONSTITUTION.md`.
+A readiness check that a repository must pass to be fully ready, but not to be ready, in its profile, such as `adr`, `skills`, and `guidance-budget`.
 _Avoid_: optional check, bonus check
 
-**Ready**:
-The status of a repository that the Lookout read and that passes every required check.
-_Avoid_: green, healthy
+**Fully ready**:
+The status of a repository that the Lookout read and that passes every readiness check that applies in its profile.
+_Avoid_: complete, perfect, green
 
-**Partly ready**:
-The status of a repository that the Lookout read and that passes some, but not all, required checks.
-_Avoid_: partial, yellow
+**Ready**:
+The status of a repository that the Lookout read and that passes every required check of its profile but fails at least one recommended check.
+_Avoid_: green, healthy, partly ready
 
 **Not ready**:
-The status of a repository that the Lookout read and that passes no required check.
-_Avoid_: failed, red
+The status of a repository that the Lookout read and that fails at least one required check of its profile, however many other checks it passes.
+_Avoid_: failed, red, partly ready
+
+**Startup guidance**:
+What an agent loads when it starts in a repository, estimated in tokens as characters ÷ 4: the root `AGENTS.md` and `CLAUDE.md` with the files they import with `@path`, the largest chain of nested `AGENTS.md` files, and the name and description of every agent skill. Linked files do not count.
+_Avoid_: context size, prompt size
+
+**Guidance budget**:
+The startup guidance a profile allows before the recommended `guidance-budget` check fails: 3,000 tokens for `code` and `infra`, 1,500 for `config`.
+_Avoid_: token limit, soft limit
+
+**Guidance ceiling**:
+The startup guidance a profile allows before the required `guidance-ceiling` check fails, which makes the repository not ready: 6,000 tokens for `code` and `infra`, 3,000 for `config`.
+_Avoid_: hard limit, maximum
+
+**Agent skill**:
+A `SKILL.md` directly in a subfolder of `.agents/skills/` or `.claude/skills/` whose frontmatter has a non-empty `name` and `description`. Agents load only its name and description at startup.
+_Avoid_: plugin, command, prompt
 
 **Check failed**:
 The status of a repository that the Lookout tried but could not read, for example because the clone failed or asked for a password. The report gives the reason.
@@ -45,7 +65,7 @@ The status of a repository that the Lookout did not try to read, because Charts 
 _Avoid_: skipped, unknown
 
 **Readiness report**:
-The result of the latest `lookout check`: when it ran, the totals per status, and each repository's status, passed checks, reason, and the time its row was checked. A re-check replaces one row. The Lookout saves it as `readiness.json` in its own state folder, and others read it only through `lookout show --json`.
+The result of the latest `lookout check`: when it ran, the totals per status, and each repository's status, profile, passed checks, startup guidance tokens, reason, and the time its row was checked. A report of an earlier form counts as no report. A re-check replaces one row. The Lookout saves it as `readiness.json` in its own state folder, and others read it only through `lookout show --json`.
 _Avoid_: readiness result, readiness file, scan
 
 **Re-check**:
@@ -69,8 +89,8 @@ The one-line instruction that says what to add for a failed readiness check, sho
 _Avoid_: fix, remedy
 
 **Repository facts**:
-What `lookout suggest` reports about a repository to help draft a fix: its guidance files, script names, top languages, and Charts context.
-_Avoid_: metadata, profile
+What `lookout suggest` reports about a repository to help draft a fix: its guidance files, script names, top languages, profile, startup guidance tokens, and Charts context.
+_Avoid_: metadata
 
 **State folder**:
 The Lookout's own folder for its saved report, `nautilus-lookout/` under `$XDG_STATE_HOME` or `~/.local/state`.

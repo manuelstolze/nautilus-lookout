@@ -12,11 +12,14 @@ src/adapters/cli.ts     the command line: the command table, dispatch, show, vie
 src/readiness/          the readiness check, which came from the Bridge
   readiness.ts          `check` and `check <id>`: finds and version-checks Charts, reads, checks, saves, and prints the report or the row
   suggest.ts            `suggest <id>`: re-checks one repository through the `check <id>` path, updates its row, and prints the failed checks with hints and facts
-  checks.ts             the six readiness checks and the status rules
-  hints.ts              the fix hint of each check, the one table that `suggest` and `lookout view` share
+  profiles.ts           the profiles from Charts tags, the kind of each check per profile, and the guidance budgets and ceilings
+  checks.ts             the eleven readiness checks as functions over a RepoView, and the status rules
+  markdown.ts           Markdown helpers: relative links, @path imports, commands in code, and skill frontmatter
+  guidance-size.ts      the startup guidance count in estimated tokens, and the agent skills
+  hints.ts              the fix hint and path of each check, the one table that `suggest` and `lookout view` share
   facts.ts              the repository facts for `suggest`: guidance files, script names, languages, and the Charts context
-  readers.ts            temporary shallow clones and local default-branch refs (ADR 0002), and the RepoView they pass on
-  repo-view.ts          RepoView: the default branch's tree paths, capped at 100,000, and reads of single small files
+  readers.ts            temporary shallow clones and local default-branch refs (ADR 0002), and the RepoView that check and suggest share (ADR 0005)
+  repo-view.ts          RepoView: the default branch's tree paths with their modes, capped at 100,000, symbolic links resolved inside the tree, and reads of single small files
   readiness-file.ts     the report's form, and reading and writing readiness.json
   charts.ts             the Charts commands: catalog list, find, and show
   modules.ts            finding `charts` and `bridge` on PATH or through NAUTILUS_CHARTS and NAUTILUS_BRIDGE, and running them with --json
@@ -50,70 +53,80 @@ Every command takes `--json`, which may stand anywhere. Errors go to standard er
 
 ### `lookout check [<id>] [--json]`
 
-Reads every repository that Charts lists, across all catalogs, and runs the six readiness checks. A repository with a remote is read through a temporary shallow clone of its default branch; one without a remote through the default-branch ref of its usable local checkout; one with neither is `not checked`.
+Reads every repository that Charts lists, across all catalogs, and runs the readiness checks of each repository's profile. A repository with a remote is read through a temporary shallow clone of its default branch; one without a remote through the default-branch ref of its usable local checkout; one with neither is `not checked`.
 
-The six checks, why each one matters, and the status rules are in [the readiness checks](readiness.md#checks).
+The profiles, the checks, why each one matters, the status rules, and the startup guidance count are in [the readiness checks](readiness.md#checks).
 
 The text output is one row per repository, then the totals:
 
 ```text
-Repository ID | Status | Passed | README.md | CONTRIBUTING.md | AGENTS.md or CLAUDE.md | GLOSSARY.md or GLOSSARY-MAP.md | docs/adr/ contains a file | CONSTITUTION.md
-alpha | ready | 3/6 | ✓ | ✓ | ✓ | ✗ | ✗ | ✗
-Totals: ready 1, partly ready 0, not ready 0, check failed 0, not checked 0
+Repository ID | Status | Profile | Passed | Guidance tokens | readme | contributing | guidance | glossary | verify-command | guidance-ceiling | links | adr | skills | guidance-index | guidance-budget
+alpha | ready | code | 8/11 | 2400/3000 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✗ | ✗ | ✗ | ✓
+gamma | fully ready | config | 8/8 | 900/1500 | ✓ | ✓ | ✓ | – | – | ✓ | ✓ | – | ✓ | ✓ | ✓
+Totals: fully ready 1, ready 1, not ready 0, check failed 0, not checked 0
 ```
 
-When `NO_COLOR` is set, even to an empty value, the marks are `yes` and `no`. With `--json`, `check` prints only the report:
+A check that does not apply in the row's profile is marked `–`; a repository that was not read shows `–` for its tokens. When `NO_COLOR` is set, even to an empty value, the marks are `yes` and `no`. With `--json`, `check` prints only the report:
 
 ```json
-{"checked_at": "2026-11-28T12:00:00.000Z", "totals": {"ready": 1, "partly_ready": 0, "not_ready": 0, "check_failed": 0, "not_checked": 0}, "repositories": [{"id": "alpha", "status": "ready", "passed": 3, "total": 6, "checks": [{"name": "README.md", "kind": "required", "passed": true}], "checked_at": "2026-11-28T12:00:00.000Z"}]}
+{"checked_at": "2026-11-28T12:00:00.000Z", "totals": {"fully_ready": 0, "ready": 1, "not_ready": 0, "check_failed": 0, "not_checked": 0}, "repositories": [{"id": "alpha", "status": "ready", "profile": "code", "passed": 8, "total": 11, "checks": [{"name": "readme", "kind": "required", "passed": true}], "guidance_tokens": 2400, "checked_at": "2026-11-28T12:00:00.000Z"}]}
 ```
 
-The `checks` list always holds all six checks; the example shortens it. Every row has its own `checked_at`; a full check gives every row the report's `checked_at`. A report saved by Lookout 1.0.0 has no row `checked_at`, and the Lookout reads its rows with the report's. `check` saves the report as `readiness.json` in `$XDG_STATE_HOME/nautilus-lookout/`, or in `~/.local/state/nautilus-lookout/` when `XDG_STATE_HOME` is not set, and replaces the previous report. When Charts is missing or its version is outside `^3.0`, `check` prints the reason and exits with code 1. A completed check exits with code 0 for any repository status.
+The `checks` list holds every check that applies in the row's profile, and `total` counts them; the example shortens it. `guidance_tokens` is null when the repository was not read. Every row has its own `checked_at`; a full check gives every row the report's `checked_at`. A report saved by Lookout 1.x counts as no report. `check` saves the report as `readiness.json` in `$XDG_STATE_HOME/nautilus-lookout/`, or in `~/.local/state/nautilus-lookout/` when `XDG_STATE_HOME` is not set, and replaces the previous report. When Charts is missing or its version is outside `^3.0`, `check` prints the reason and exits with code 1. A completed check exits with code 0 for any repository status.
 
-With `<id>`, `check` re-checks only that repository, with the same checks and reading rules. It reads the saved report, replaces that repository's row with a new `checked_at`, recomputes the totals, and saves the report the same way; the other rows and the report's `checked_at`, the time of the last full check, stay as they were. A repository that Charts lists but the report lacks is added at the end. It prints the heading and that row as text, or with `--json` only the row object. When Charts lists no repository with the ID, it exits with code 1 and `unknown-repository`. When no report is saved yet, it exits with code 1 and `no-report`, with the hint ``No readiness report yet; run `lookout check` first.``, and writes no file.
+With `<id>`, `check` re-checks only that repository, with the same checks and reading rules. It reads the saved report, replaces that repository's row with a new `checked_at`, recomputes the totals, and saves the report the same way; the other rows and the report's `checked_at`, the time of the last full check, stay as they were. A repository that Charts lists but the report lacks is added at the end. It prints the heading and that row as text, or with `--json` only the row object. When Charts lists no repository with the ID, it exits with code 1 and `unknown-repository`. When no report is saved yet, or the saved report has an earlier form, it exits with code 1 and `no-report`, with the hint ``No readiness report yet; run `lookout check` first.``, and writes no file.
 
 ### `lookout suggest <id> [--json]`
 
-Re-checks one repository and prints what it lacks, with what helps fix it. It reads the repository's default branch fresh, with the same reading rules as `check`. In a temporary clone, it fetches only the tree and the files it reads; when the host refuses `--filter=blob:none`, it falls back to a full shallow clone. It runs the six checks and gathers the facts in the same read. When a report is saved, it replaces that repository's row and its `checked_at`, as `check <id>` does. Without a saved report, it still prints the suggestion, creates no file, and adds the note ``No saved report; run `lookout check` to save one.``. With `--json`, the note goes to standard error.
+Re-checks one repository and prints what it lacks, with what helps fix it. It reads the repository's default branch fresh, with the same reading rules as `check`. In a temporary clone, it fetches only the tree and the files it reads; when the host refuses `--filter=blob:none`, it falls back to a full shallow clone. It runs the checks of the repository's profile and gathers the facts in the same read. When a report is saved, it replaces that repository's row and its `checked_at`, as `check <id>` does. Without a saved report, it still prints the suggestion, creates no file, and adds the note ``No saved report; run `lookout check` to save one.``. With `--json`, the note goes to standard error.
 
 The text output has a status block, the failed checks, and the facts:
 
 ```text
 Repository: alpha
-Status: partly ready, 4/6 passed
+Status: not ready, 8/11 passed
+Profile: code
 
 Missing:
-- AGENTS.md or CLAUDE.md (required, path AGENTS.md or CLAUDE.md)
-  Add a non-empty AGENTS.md or CLAUDE.md at the repository root.
-- GLOSSARY.md or GLOSSARY-MAP.md (recommended, path GLOSSARY.md or GLOSSARY-MAP.md)
-  Add a non-empty GLOSSARY.md or GLOSSARY-MAP.md at the repository root.
+- guidance (required, path AGENTS.md and CLAUDE.md)
+  Add a non-empty AGENTS.md, and make CLAUDE.md a symbolic link to it or import it with @AGENTS.md.
+  · CLAUDE.md is missing
+- verify-command (required, path AGENTS.md)
+  Name the command that verifies work, such as `npm test`, in backticks in AGENTS.md.
+  · found: npm run test, npm run build, make all, make install, npx nx
+- skills (recommended, path .agents/skills/ or .claude/skills/)
+  Add an agent skill: a SKILL.md with name and description frontmatter in .agents/skills/<name>/.
+  · found no SKILL.md with name and description
 
 Facts:
-Guidance: README.md, CONTRIBUTING.md, CONSTITUTION.md; ADR files: 1; docs: docs/structure.md
+Guidance: README.md, CONTRIBUTING.md, AGENTS.md; ADR files: 1; docs: docs/structure.md
+Guidance tokens: 2400 of 3000 budget, 6000 ceiling; root 2100, imports 0, nested 0, skills 300
 Scripts: package.json: test, build; Makefile: all, install
 Languages: TypeScript 12, Markdown 6
 Charts: system platform; tags api, typescript; depends on beta
 Description: The alpha service
 ```
 
-The failed checks are listed required ones first, each with its kind, the path or folder it looks for, and the fix hint that `lookout view` shows. A ready repository lists its failed recommended checks. When all six checks pass, the list is replaced by `Nothing to suggest.`. With `--json`, it prints one object:
+The failed checks are listed required ones first, each with its kind, the path or folder it looks at, the fix hint that `lookout view` shows, and, after `·`, what the check found, such as broken links, the commands the repository offers, or the tokens against the limit. A ready repository lists its failed recommended checks. When every applicable check passes, the list is replaced by `Nothing to suggest.`. With `--json`, it prints one object:
 
 ```json
-{"id": "alpha", "status": "partly ready", "passed": 4, "total": 6, "checked_at": "2026-11-28T12:00:00.000Z", "missing": [{"check": "AGENTS.md or CLAUDE.md", "kind": "required", "path": "AGENTS.md or CLAUDE.md", "hint": "Add a non-empty AGENTS.md or CLAUDE.md at the repository root."}], "facts": {"guidance": {"files": ["README.md"], "adr_files": 1, "docs": ["docs/structure.md"]}, "scripts": {"package.json": ["test"]}, "languages": {"top": [{"language": "TypeScript", "files": 12}], "partial": false}, "charts": {"description": "The alpha service", "system": "platform", "tags": ["api"], "depends-on": ["beta"]}}, "report_updated": true}
+{"id": "alpha", "status": "not ready", "profile": "code", "passed": 8, "total": 11, "guidance_tokens": 2400, "checked_at": "2026-11-28T12:00:00.000Z", "missing": [{"check": "guidance", "kind": "required", "path": "AGENTS.md and CLAUDE.md", "hint": "Add a non-empty AGENTS.md, and make CLAUDE.md a symbolic link to it or import it with @AGENTS.md.", "details": ["CLAUDE.md is missing"]}], "facts": {"guidance": {"files": ["README.md"], "adr_files": 1, "docs": ["docs/structure.md"]}, "scripts": {"package.json": ["test"]}, "languages": {"top": [{"language": "TypeScript", "files": 12}], "partial": false}, "profile": "code", "tokens": {"root": 2100, "imports": 0, "nested": 0, "skills": 300, "total": 2400, "budget": 3000, "ceiling": 6000}, "charts": {"description": "The alpha service", "system": "platform", "tags": ["api"], "depends-on": ["beta"]}}, "report_updated": true}
 ```
 
 The facts are:
 
-- `guidance`: which of `README.md`, `CONTRIBUTING.md`, `AGENTS.md`, `CLAUDE.md`, `GLOSSARY.md`, `GLOSSARY-MAP.md`, and `CONSTITUTION.md` exist at the root and are not empty, the number of files in `docs/adr/`, and the Markdown files directly under `docs/`.
+- `guidance`: which of `README.md`, `CONTRIBUTING.md`, `AGENTS.md`, `CLAUDE.md`, `GLOSSARY.md`, and `GLOSSARY-MAP.md` exist at the root and are not empty, the number of files in `docs/adr/`, and the Markdown files directly under `docs/`.
 - `scripts`: the script names from a root `package.json`, the target names from a root `Makefile`, and the recipe names from a root `justfile`, keyed by file. A missing source is left out. The Lookout parses names only; it lists no script body and runs no file from the repository.
 - `languages`: the top five languages by file count, from a fixed map of file extensions. Files in `node_modules/`, `vendor/`, `dist/`, `build/`, and `.git/` and files without an extension are not counted. The tree is listed up to 100,000 paths; a longer tree is cut there and marked `partial`.
+- `profile`: the profile from the Charts tags.
+- `tokens`: the startup guidance tokens split into `root`, `imports`, `nested`, and `skills`, with their `total` and the profile's `budget` and `ceiling` ([startup guidance](readiness.md#startup-guidance)).
 - `charts`: `description`, `system`, `tags`, and `depends-on` from `charts show <id> --json`; a missing field is `null`.
 
 When Charts lists no repository with the ID, `suggest` exits with code 1 and `unknown-repository`. When the repository cannot be read, it prints the `check failed` or `not checked` status with its reason, and no failed checks or facts. It still updates the row and exits with code 0. When Charts is missing or its version is outside `^3.0`, it fails as `check` does.
 
 ### `lookout show [--json]`
 
-Prints the saved report without checking, in the same text or JSON form as `check`. With no saved report, it prints ``No readiness report yet; run `lookout check`.``, or `{"report":null}` with `--json`, and exits with code 0. Other modules read the report only through `lookout show --json`.
+Prints the saved report without checking, in the same text or JSON form as `check`. With no saved report, or one of an earlier form, it prints ``No readiness report yet; run `lookout check`.``, or `{"report":null}` with `--json`, and exits with code 0. Other modules read the report only through `lookout show --json`.
 
 ### `lookout view [--json]`
 
@@ -124,16 +137,16 @@ The first row is the title, `Lookout · agent readiness`, and the last row is th
 The overview always covers the whole report. It shows, from top to bottom:
 
 - while a check runs, `Checking agent readiness…`, followed by `showing the last result.` when a report is saved; after a failed check, `Readiness check failed:` and the child's last error line;
-- a pill per status with its count, in the order `ready`, `partly ready`, `not ready`, `check failed`, and `not checked`; a status that the filter shows is marked with `✓`;
+- a pill per status with its count, in the order `fully ready`, `ready`, `not ready`, `check failed`, and `not checked`; a status that the filter shows is marked with `✓`;
 - `checked <age> ago · <checked_at>`, with the age as `<1m`, minutes, hours, or days;
-- a stacked bar of the checked repositories: `ready` in the success colour, `partly ready` in warning, and `not ready` in danger;
-- `Required:` and `Recommended:` lines that name each check with a short label and how many checked repositories pass it, such as `README 20/20`.
+- a stacked bar of the checked repositories: `fully ready` in the success colour, `ready` in info, and `not ready` in danger;
+- `Required:` and `Recommended:` lines that name each check with a short label, under its kind in the `code` profile, and how many checked repositories whose profile applies it pass it, such as `README 20/20`.
 
 On a short screen, the overview drops its `Required:` and `Recommended:` lines first, so the list keeps at least eight rows. Without a saved report, the overview says that no result is stored and names `s`, and the list and detail are empty.
 
-The list heading reads `Repositories (<total>)`, or `Repositories (<shown> of <total>)` while a filter is active, followed by the text filter. The list has two sections. `Checked` holds the checked repositories, sorted `not ready`, `partly ready`, then `ready`, and by ID within a status. `Not checked or failed` holds `check failed` and then `not checked` repositories. Each row starts with a status icon: `●` ready, `◐` partly ready, `○` not ready, `⚠` check failed, and `–` not checked. A checked repository's row then shows its ID and the three required marks, a gap, and the three recommended marks, such as `●●● ○○○`. An ID that does not fit is shortened with `…`, and the list scrolls to keep the selected row in view.
+The list heading reads `Repositories (<total>)`, or `Repositories (<shown> of <total>)` while a filter is active, followed by the text filter. The list has two sections. `Checked` holds the checked repositories, sorted `not ready`, `ready`, then `fully ready`, and by ID within a status. `Not checked or failed` holds `check failed` and then `not checked` repositories. Each row starts with a status icon: `●` fully ready, `◐` ready, `○` not ready, `⚠` check failed, and `–` not checked. A checked repository's row then shows its ID and the marks of its required checks, a gap, and the marks of its recommended checks, such as `●●●●●● ○○○●●`. An ID that does not fit is shortened with `…`, and the list scrolls to keep the selected row in view.
 
-For a checked repository, the detail shows its status pill, its own age when it was re-checked after the report, `Required <passed>/3 · Recommended <passed>/3`, and its checks with `✓` or `✗`. Under each failed check, an indented, dim fix hint says what to add, such as `Add a non-empty README.md at the repository root.`. For a `check failed` or `not checked` repository, the detail shows the status pill and the report's reason.
+For a checked repository, the detail shows its status pill, its own age when it was re-checked after the report, `Profile <profile> · Guidance <tokens>/<budget> tokens (ceiling <ceiling>)`, `Required <passed>/<total> · Recommended <passed>/<total>`, and its checks with `✓` or `✗`. Under each failed check, an indented, dim fix hint says what to add, such as `Add a non-empty README.md at the repository root.`. The checks that do not apply in its profile follow under `Not in profile <profile>`, each marked `–`. For a `check failed` or `not checked` repository, the detail shows the status pill and the report's reason.
 
 The status bar shows `checking…` while a check runs, the keys, and a pill per active filter, such as `[status: not ready]` and `[id: look]`. It lists `f fix` only when a supported `bridge` was found. While a fix run is active, it shows `opening specify session…`. After it, the notice takes the whole status bar: `specify session opened in <space>`, with the space from the child's JSON, for about 5 seconds, or `bridge specify failed:` and the child's first error line until the next key.
 
@@ -143,7 +156,7 @@ The status bar shows `checking…` while a check runs, the keys, and a pill per 
 | `Enter` | List, below 100 columns | Open the selected repository's detail as a full screen |
 | `↑`/`↓`, `k`/`j`, `PgUp`/`PgDn`, `g`, `G` | Full-screen detail | Scroll the detail |
 | `Esc`, `q` | Full-screen detail | Return to the list with the same selection |
-| `1` to `5` | List | Toggle showing `ready`, `partly ready`, `not ready`, `check failed`, or `not checked` |
+| `1` to `5` | List | Toggle showing `fully ready`, `ready`, `not ready`, `check failed`, or `not checked` |
 | `0` | List | Clear the status filter |
 | `/` | List | Type a text filter: a case-insensitive part of the repository ID; `Enter` keeps it, `Esc` clears it |
 | `s` | List, detail | Start `lookout check --json` as a child |
@@ -152,11 +165,11 @@ The status bar shows `checking…` while a check runs, the keys, and a pill per 
 | `Esc` | List | Clear the text filter, then the status filter, then quit |
 | `q`, Ctrl-C | List | Quit |
 
-The selection keeps its repository ID across refreshes, new reports, and filters; when the ID is gone, the first shown row is selected. Only one check runs at a time: `s` and `c` do nothing while one runs. When the child ends, the view reads the saved report again. The view reads the saved report every 2 seconds. A fix run runs apart from the check, so `f` never waits for `s` or `c`, and only one fix run runs at a time. `f` does nothing on `check failed` and `not checked` rows, on rows that pass all six checks, and while a fix run is active. On `q`, Ctrl-C, SIGTERM, or SIGHUP, it sends SIGTERM to a running check child and a running fix child, waits for both to stop, and restores the terminal: it leaves the alternate screen, shows the cursor, and turns raw mode off. The view itself writes no files; only the check child writes the report.
+The selection keeps its repository ID across refreshes, new reports, and filters; when the ID is gone, the first shown row is selected. Only one check runs at a time: `s` and `c` do nothing while one runs. When the child ends, the view reads the saved report again. The view reads the saved report every 2 seconds. A fix run runs apart from the check, so `f` never waits for `s` or `c`, and only one fix run runs at a time. `f` does nothing on `check failed` and `not checked` rows, on `fully ready` rows, and while a fix run is active. On `q`, Ctrl-C, SIGTERM, or SIGHUP, it sends SIGTERM to a running check child and a running fix child, waits for both to stop, and restores the terminal: it leaves the alternate screen, shows the cursor, and turns raw mode off. The view itself writes no files; only the check child writes the report.
 
 The view looks up `bridge` once when it starts, after its first draw: through `NAUTILUS_BRIDGE`, which names a Bridge checkout whose `bin/bridge.js` it runs with Node, or else `bridge` on `PATH`. It reads `bridge --version --json` and uses the Bridge only within `^3.1`, the first Bridge with `bridge specify --readiness`. When `bridge` is missing or its version is outside the range, the view works as before, without the fix key ([rule II](../CONSTITUTION.md#ii-the-lookout-needs-charts-and-reaches-other-modules-only-through-their-commands), [nautilus-bridge ADR 0036](https://github.com/manuelstolze/nautilus-bridge/blob/main/docs/adr/0036-the-bridge-and-the-lookout-call-each-other-through-their-commands.md)). The Bridge's default harness applies.
 
-The view uses its own fixed palette based on gruvbox dark ([ADR 0004](adr/0004-the-view-uses-its-own-palette.md)). It writes 24-bit colours when `COLORTERM` is `truecolor` or `24bit`, the 256 colours when `TERM` contains `256color`, and the 16 ANSI colours otherwise. With `NO_COLOR`, pills show their label in brackets, such as `[ready 9]`; the selected row starts with `>`; the stacked bar uses `█`, `▓`, and `░`; and the view writes no escape sequences for colours or styles.
+The view uses its own fixed palette based on gruvbox dark ([ADR 0004](adr/0004-the-view-uses-its-own-palette.md)). It writes 24-bit colours when `COLORTERM` is `truecolor` or `24bit`, the 256 colours when `TERM` contains `256color`, and the 16 ANSI colours otherwise. With `NO_COLOR`, pills show their label in brackets, such as `[ready 7]`; the selected row starts with `>`; the stacked bar uses `█`, `▓`, and `░`; and the view writes no escape sequences for colours or styles.
 
 ### `lookout describe [--json]`
 
@@ -177,7 +190,7 @@ Every error exits with code 1. With `--json`, the error goes to standard output 
 | `module-version-unsupported` | 1 | The version of Charts is outside `^3.0`; `check` and `suggest` stop before they read a repository. |
 | `unsupported-runtime` | 1 | Node is older than the version that `package.json` requires, 26 or later; `bin/lookout.js` checks it before it loads the TypeScript files. |
 | `unknown-repository` | 1 | Charts lists no repository with the ID given to `check <id>` or `suggest <id>`. |
-| `no-report` | 1 | `check <id>` finds no saved report; run `lookout check` first. |
+| `no-report` | 1 | `check <id>` finds no saved report, or one of an earlier form; run `lookout check` first. |
 | `no-terminal` | 1 | `lookout view` has no interactive terminal on standard input and output. |
 
 ## Environment

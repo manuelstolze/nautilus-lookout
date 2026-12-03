@@ -46,9 +46,9 @@ const LEFT_160 = 53;
 
 describe("the readiness screen, ported from the Bridge", () => {
   test("j moves from the last checked row into the second section, and g and G reach the ends", () => {
-    const start = readinessState({ selected: "zigbee-bridge" });
+    const start = readinessState({ selected: "nautilus-charts" });
     assert.equal(press(start, "j").selected, NOT_CHECKED_IDS[0]);
-    assert.equal(press(start, "j", "k").selected, "zigbee-bridge");
+    assert.equal(press(start, "j", "k").selected, "nautilus-charts");
     assert.equal(press(start, "down").selected, NOT_CHECKED_IDS[0]);
     assert.equal(press(start, "G").selected, NOT_CHECKED_IDS.at(-1));
     assert.equal(press(start, "G", "j").selected, NOT_CHECKED_IDS.at(-1));
@@ -73,13 +73,14 @@ describe("the readiness screen, ported from the Bridge", () => {
     const lines = draw(readinessState({ report: exampleReport(checkedAt) })).map(plain);
     const overview = lines.slice(1, lines.findIndex((line) => line.includes("Repositories ("))).join("\n");
     assert.match(lines[1], /^ Agent readiness/);
-    const badges = ["[ready 9]", "[partly ready 11]", "[not ready 0]", "[check failed 0]", "[not checked 7]"].map((badge) => overview.indexOf(badge));
+    const badges = ["[fully ready 2]", "[ready 7]", "[not ready 11]", "[check failed 0]", "[not checked 7]"].map((badge) => overview.indexOf(badge));
     assert.ok(badges.every((index) => index >= 0), overview);
     assert.deepEqual(badges, [...badges].sort((left, right) => left - right));
     assert.match(overview, new RegExp(`checked 3h ago · ${checkedAt.replace(/[.]/g, "\\.")}`));
-    assert.match(overview, /Required: README 20\/20 · CONTRIBUTING 13\/20 · AGENTS\/CLAUDE 12\/20/);
-    assert.match(overview, /Recommended: GLOSSARY 6\/20 · ADRs 5\/20 · CONSTITUTION 6\/20/);
-    assert.match(overview, /█+▓+/);
+    assert.match(overview, /Required: README 20\/20 · CONTRIBUTING 13\/20 · AGENTS\/CLAUDE 12\/20 · GLOSSARY 20\/20 · verify 20\/20 · ceiling 20\/20/);
+    assert.match(overview, /Recommended: links 6\/20 · ADRs 5\/20 · skills 6\/20 · index 20\/20 · budget 20\/20/);
+    assert.doesNotMatch(overview, /CONSTITUTION|partly/);
+    assert.match(overview, /█+▓+░+/);
   });
 
   test("the overview shows a running or failed check, and names s without a report", () => {
@@ -100,7 +101,7 @@ describe("the readiness screen, ported from the Bridge", () => {
 
   test("on a short screen the overview drops its per-check lines first", () => {
     const lines = draw(readinessState({ height: 16 })).map(plain).join("\n");
-    assert.match(lines, /\[ready 9\] \[partly ready 11\]/);
+    assert.match(lines, /\[fully ready 2\] \[ready 7\]/);
     assert.doesNotMatch(lines, /Required:|Recommended:/);
     assert.match(lines, /Repositories \(27\)/);
   });
@@ -108,11 +109,12 @@ describe("the readiness screen, ported from the Bridge", () => {
   test("the list has two sections, and rows in the second have no marks", () => {
     const { list } = columns(draw(readinessState({ height: 60 })), LEFT_160);
     assert.equal(list[0], " Checked");
-    assert.match(list[1], /^> ◐ backstage-templates +●●○ ○○○$/);
+    assert.match(list[1], /^> ○ backstage-templates +●●○●●● ○○○●●$/);
     const herdr = list.findIndex((line) => line.includes("herdr-config"));
-    const lastPartly = list.map((line) => line.includes("◐")).lastIndexOf(true);
-    assert.ok(herdr > lastPartly);
-    assert.match(list[herdr], /^  ● herdr-config +●●● ○○○$/);
+    const lastNotReady = list.map((line) => line.includes("○ ")).lastIndexOf(true);
+    assert.ok(herdr > lastNotReady);
+    assert.match(list[herdr], /^  ◐ herdr-config +●●●●●● ○○○●●$/);
+    assert.match(list.find((line) => line.includes("nautilus-bridge")) ?? "", /^  ● nautilus-bridge +●●●●●● ●●●●●$/);
     const other = list.indexOf(" Not checked or failed");
     assert.ok(other > herdr);
     const notChecked = list.slice(other + 1, other + 8);
@@ -125,9 +127,9 @@ describe("the readiness screen, ported from the Bridge", () => {
     const { list } = columns(draw(readinessState({ report })), LEFT_160);
     const long = list.find((line) => line.includes("a-very-long"));
     assert.ok(long);
-    assert.match(long, /a-very-long-repository-identifier-of-f…/);
+    assert.match(long, /a-very-long-repository-identifier…/);
     assert.doesNotMatch(long, /forty/);
-    assert.match(long, /●●○ ○○○$/);
+    assert.match(long, /●●○●●● ○○○●●$/);
 
     const short = readinessState({ height: 24 });
     const top = columns(draw(short), LEFT_160).list.join("\n");
@@ -143,19 +145,32 @@ describe("the readiness screen, ported from the Bridge", () => {
     assert.match(plain(lines.find((line) => plain(line).includes("Repositories (")) ?? "").slice(LEFT_160), /^ herdr-config +$/);
     const { detail } = columns(lines, LEFT_160);
     assert.equal(detail[0], "[ready]");
-    assert.equal(detail[1], "Required 3/3 · Recommended 0/3");
+    assert.equal(detail[1], "Profile code · Guidance 1200/3000 tokens (ceiling 6000)");
+    assert.equal(detail[2], "Required 6/6 · Recommended 2/5");
     const recommended = detail.indexOf("Recommended");
     assert.ok(detail.indexOf("Required") < recommended);
-    const hints = detail.map((line, index) => ({ line, index })).filter(({ line }) => line.startsWith("    "));
-    assert.equal(hints.length, 3);
-    assert.ok(hints.every(({ index }) => index > recommended));
-    assert.deepEqual(hints.map(({ index }) => detail[index - 1]), [
-      "✗ GLOSSARY.md or GLOSSARY-MAP.md",
-      "✗ docs/adr/ contains a file",
-      "✗ CONSTITUTION.md",
-    ]);
+    const failed = detail.map((line, index) => ({ line, index })).filter(({ line }) => line.startsWith("✗ "));
+    assert.deepEqual(failed.map(({ line }) => line), ["✗ links", "✗ adr", "✗ skills"]);
+    assert.ok(failed.every(({ index }) => index > recommended && detail[index + 1]?.startsWith("    ")), detail.join("\n"));
     const required = detail.indexOf("Required");
-    assert.deepEqual(detail.slice(required + 1, required + 4), ["✓ README.md", "✓ CONTRIBUTING.md", "✓ AGENTS.md or CLAUDE.md"]);
+    assert.deepEqual(detail.slice(required + 1, required + 4), ["✓ readme", "✓ contributing", "✓ guidance"]);
+    assert.ok(!detail.some((line) => line.startsWith("Not in profile")), "a code row applies every check");
+  });
+
+  test("the detail of a config row shows its profile, tokens against its budget, and the checks outside it as –", () => {
+    const report = exampleReport();
+    const herdr = report.repositories.find((repository) => repository.id === "herdr-config");
+    assert.ok(herdr);
+    Object.assign(herdr, {
+      profile: "config",
+      guidance_tokens: 2_000,
+      checks: herdr.checks.filter((check) => !["glossary", "verify-command", "adr"].includes(check.name)),
+    });
+    const { detail } = columns(draw(readinessState({ report, selected: "herdr-config" })), LEFT_160);
+    assert.equal(detail[1], "Profile config · Guidance 2000/1500 tokens (ceiling 3000)");
+    const outside = detail.indexOf("Not in profile config");
+    assert.ok(outside > 0, detail.join("\n"));
+    assert.deepEqual(detail.slice(outside + 1, outside + 4), ["– glossary", "– verify-command", "– adr"]);
   });
 
   test("the detail shows the reason of a repository that was not checked", () => {
@@ -169,14 +184,14 @@ describe("the readiness screen, ported from the Bridge", () => {
     const list = readinessState({ width: 80, height: 24, selected: "herdr-config" });
     const listLines = draw(list).map(plain);
     assert.ok(!listLines.some((line) => line.includes("╮╭")), listLines.join("\n"));
-    assert.ok(!listLines.some((line) => line.includes("Required 3/3")));
-    assert.match(listLines.join("\n"), /> ● herdr-config/);
+    assert.ok(!listLines.some((line) => line.includes("Required 6/6")));
+    assert.match(listLines.join("\n"), /> ◐ herdr-config/);
 
     const opened = press(list, "enter");
     assert.equal(opened.detail, true);
     const detail = draw(opened).map(plain);
     assert.equal(detail[1].trimEnd(), " herdr-config");
-    assert.match(detail.join("\n"), /Required 3\/3 · Recommended 0\/3/);
+    assert.match(detail.join("\n"), /Required 6\/6 · Recommended 2\/5/);
     assert.doesNotMatch(detail.join("\n"), /Agent readiness|Repositories/);
 
     for (const key of ["escape", "q"]) {
@@ -255,23 +270,25 @@ describe("colour and NO_COLOR, ported from the Bridge", () => {
       const fg = (token: Token) => colorCode(token, "fg", 24);
       const split = draw(readinessState({ color: true, selected: "herdr-config" }));
       const line = (text: string) => split.find((candidate) => plain(candidate).includes(text)) ?? "";
-      assert.ok(stylesAt(line(" ready 9 "), " ready 9 ")?.has(bg("success")), "the ready pill is filled in success");
-      assert.ok(stylesAt(line(" partly ready 11 "), " partly ready 11 ")?.has(bg("warning")));
+      assert.ok(stylesAt(line(" fully ready 2 "), " fully ready 2 ")?.has(bg("success")), "the fully ready pill is filled in success");
+      assert.ok(stylesAt(line(" ready 7 "), " ready 7 ")?.has(bg("info")), "the ready pill is filled in info");
+      assert.ok(stylesAt(line(" not ready 11 "), " not ready 11 ")?.has(bg("danger")));
       assert.ok(stylesAt(line("Agent readiness"), "Agent readiness")?.has(bg("surface1")), "the overview is a surface");
       const bar = split.find((candidate) => /^ █+ *$/.test(plain(candidate))) ?? "";
-      const tones = new Set(styledChars(bar).filter(({ char }) => char === "█").map(({ styles }) => [fg("success"), fg("warning"), fg("danger")].find((code) => styles.has(code))));
-      assert.deepEqual([...tones], [fg("success"), fg("warning")], "the bar uses the success and warning tones");
-      const selected = split.find((candidate) => plain(candidate).startsWith("▌ ● herdr-config")) ?? "";
+      const tones = new Set(styledChars(bar).filter(({ char }) => char === "█").map(({ styles }) => [fg("success"), fg("info"), fg("danger")].find((code) => styles.has(code))));
+      assert.deepEqual([...tones], [fg("success"), fg("info"), fg("danger")], "the bar uses the success, info, and danger tones");
+      const selected = split.find((candidate) => plain(candidate).startsWith("▌ ◐ herdr-config")) ?? "";
+      assert.ok(stylesAt(selected, "◐")?.has(fg("info")), "a ready row's icon is info");
       assert.ok(stylesAt(selected, "herdr-config")?.has(bg("surface2")), "the selected row is filled");
       assert.ok(stylesAt(selected, "▌")?.has(fg("accent")));
       const passed = styledChars(selected).filter(({ char }) => char === "●").slice(1);
       assert.ok(passed.every(({ styles }) => styles.has(fg("success"))), "passed checks are success");
-      const failed = line("✗ GLOSSARY.md");
+      const failed = line("✗ links");
       assert.ok(stylesAt(failed, "✗")?.has(fg("danger")), "failed checks are danger");
-      assert.ok(stylesAt(line("✓ README.md"), "✓")?.has(fg("success")));
+      assert.ok(stylesAt(line("✓ readme"), "✓")?.has(fg("success")));
       const listRow = line("backstage-templates");
       assert.ok(stylesAt(listRow, "backstage-templates")?.has(bg("surface0")));
-      assert.ok(stylesAt(failed, "GLOSSARY")?.has(bg("base")), "the list and the detail sit on different surfaces");
+      assert.ok(stylesAt(failed, "links")?.has(bg("base")), "the list and the detail sit on different surfaces");
       assert.ok(stylesAt(split[0], "Lookout")?.has(bg("accent")), "the title is a block in the accent colour");
     } finally {
       setColorDepth(previous);
@@ -285,19 +302,20 @@ describe("colour and NO_COLOR, ported from the Bridge", () => {
     const [split, notChecked, single, detail] = readinessScreens(false).map(({ lines }) => lines);
     for (const lines of [split, single]) {
       const text = lines.join("\n");
-      for (const badge of ["[ready 9]", "[partly ready 11]", "[not ready 0]", "[check failed 0]", "[not checked 7]"]) {
+      for (const badge of ["[fully ready 2]", "[ready 7]", "[not ready 11]", "[check failed 0]", "[not checked 7]"]) {
         assert.ok(text.includes(badge), badge);
       }
       const selected = lines.filter((line) => line.startsWith("> "));
       assert.equal(selected.length, 1, text);
-      assert.match(selected[0], /^> ● herdr-config +●●● ○○○/);
-      assert.match(text, /◐ [a-z-]+ +●[●○]{2} [●○]{3}/);
+      assert.match(selected[0], /^> ◐ herdr-config +●●●●●● ○○○●●/);
+      assert.match(text, /○ [a-z-]+ +●[●○]{5} [●○]{5}/);
     }
+    assert.match(split.join("\n"), /● nautilus-bridge +●{6} ●{5}/);
     assert.match(split.join("\n"), /– archive-legacy/);
-    assert.match(split.join("\n"), /█+▓+/);
+    assert.match(split.join("\n"), /█+▓+░+/);
     assert.match(split.join("\n"), /\[ready\]/);
     assert.match(notChecked.join("\n"), /\[not checked\]/);
-    assert.match(detail.join("\n"), /\[ready\][\s\S]*✓ README\.md[\s\S]*✗ CONSTITUTION\.md/);
+    assert.match(detail.join("\n"), /\[ready\][\s\S]*Profile code · Guidance 1200\/3000 tokens[\s\S]*✓ readme[\s\S]*✗ skills/);
   });
 });
 
@@ -326,16 +344,16 @@ describe("the Lookout's title row, status bar, filters, and row age", () => {
     const filtered = press(readinessState({ report: statusReport() }), "3");
     const lines = draw(filtered).map(plain);
     const text = lines.join("\n");
-    assert.match(text, /\[ready 2\] \[partly ready 2\] \[✓ not ready 2\] \[check failed 2\] \[not checked 2\]/);
+    assert.match(text, /\[fully ready 2\] \[ready 2\] \[✓ not ready 2\] \[check failed 2\] \[not checked 2\]/);
     assert.match(text, /Repositories \(2 of 10\)/);
     const { list } = columns(draw(filtered), LEFT_160);
-    assert.deepEqual(list.filter((line) => /[●◐○⚠–] /.test(line)).map((line) => line.replace(/ +[●○]{3} [●○]{3}$/, "")), [
+    assert.deepEqual(list.filter((line) => /[●◐○⚠–] /.test(line)).map((line) => line.replace(/ +[●○]{6} [●○]{5}$/, "")), [
       "> ○ gamma",
       "  ○ outlook-sync",
     ]);
     assert.match(lines.at(-1) ?? "", /Esc clear · q quit +\[status: not ready\]$/);
     const restored = draw(press(filtered, "0")).map(plain).join("\n");
-    assert.match(restored, /\[ready 2\] \[partly ready 2\] \[not ready 2\]/);
+    assert.match(restored, /\[fully ready 2\] \[ready 2\] \[not ready 2\]/);
     assert.match(restored, /Repositories \(10\)/);
   });
 
@@ -344,8 +362,8 @@ describe("the Lookout's title row, status bar, filters, and row age", () => {
     const typed = draw(typing).map(plain);
     assert.match(typed.join("\n"), /Repositories \(4 of 10\) \/LOok▌/);
     assert.match(typed.at(-1) ?? "", /^type an ID · Backspace delete · Enter keep · Esc clear +\[id: LOok\]$/);
-    const both = draw(press(typing, "enter", "1")).map(plain);
-    assert.match(both.join("\n"), /Repositories \(1 of 10\) \/LOok/);
+    const both = draw(press(typing, "enter", "2")).map(plain);
+    assert.match(both.join("\n"), /Repositories \(2 of 10\) \/LOok/);
     assert.match(both.join("\n"), /nautilus-lookout/);
     assert.match(both.at(-1) ?? "", /\[status: ready\] \[id: LOok\]$/);
   });

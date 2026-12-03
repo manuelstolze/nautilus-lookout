@@ -106,7 +106,7 @@ describe("lookout view in a terminal", () => {
         // gamma moves after outlook-sync, and a new repository comes first.
         const next = statusReport("2026-11-28T12:00:00.000Z");
         next.repositories.push({ ...next.repositories[4], id: "aardvark", checked_at: next.checked_at });
-        writeReadiness(directory, withRow(next, "gamma", { status: "partly ready" }));
+        writeReadiness(directory, withRow(next, "gamma", { status: "ready" }));
         await wait(2_300);
         press("q");
       });
@@ -245,14 +245,14 @@ describe("the fix key in a terminal", () => {
         press("f");
         await wait(20);
         assert.deepEqual(checkCalls, [["check", "--json"]]);
-        assert.deepEqual(fixCalls, [["bridge", ["specify", "beta", "--readiness", "--json"]]]);
+        assert.deepEqual(fixCalls, [["bridge", ["specify", "Lookbook", "--readiness", "--json"]]]);
         assert.deepEqual([states.at(-1)?.check.status, states.at(-1)?.fixRunning], ["checking", true]);
         press("j", "down");
         press("0");
         await wait(20);
-        assert.equal(states.at(-1)?.selected, "Lookbook", "other keys keep working");
+        assert.equal(states.at(-1)?.selected, "nautilus-lookout", "other keys keep working");
         assert.deepEqual(states.at(-1)?.statusFilter, []);
-        fixChild.stdout.emit("data", '{"repository":"beta","space":"nautilus-beta"}');
+        fixChild.stdout.emit("data", '{"repository":"Lookbook","space":"nautilus-lookbook"}');
         fixChild.exit(0);
         checkChild.exit(0);
         await wait(50);
