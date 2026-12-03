@@ -63,3 +63,35 @@ _Avoid_: dashboard, readiness screen, TUI
 **Fix key**:
 The key in the Lookout view that asks the Bridge to open a specify session for the selected repository.
 _Avoid_: fix button, auto-fix
+
+**Fix hint**:
+The one-line instruction that says what to add for a failed readiness check, shown by `lookout suggest` and `lookout view`.
+_Avoid_: fix, remedy
+
+**Repository facts**:
+What `lookout suggest` reports about a repository to help draft a fix: its guidance files, script names, top languages, and Charts context.
+_Avoid_: metadata, profile
+
+**State folder**:
+The Lookout's own folder for its saved report, `nautilus-lookout/` under `$XDG_STATE_HOME` or `~/.local/state`.
+_Avoid_: cache, data folder
+
+**Temporary shallow clone**:
+A clone of only a repository's default branch tip, made for one read and removed after it.
+_Avoid_: checkout, mirror
+
+**Default-branch ref**:
+Git's stored name for the default branch in a local checkout, which the Lookout reads without checking it out.
+_Avoid_: local branch, HEAD
+
+**Charts**:
+The Nautilus module, with the command `charts`, that lists systems, repositories, and externals. The Lookout gets its repositories from it.
+_Avoid_: catalog tool, registry
+
+**Workflow module**:
+A Nautilus module that calls other modules through their commands: the Bridge, the Lookout, and Sonar. The [Bridge glossary](https://github.com/manuelstolze/nautilus-bridge/blob/main/GLOSSARY.md) holds the stack-wide definition.
+_Avoid_: orchestrator
+
+**Module owner**:
+The person who approves changes to a Nautilus module's constitution.
+_Avoid_: repository owner (the Charts field), owner
