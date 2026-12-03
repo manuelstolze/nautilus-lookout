@@ -23,7 +23,7 @@ src/readiness/          the readiness check, copied from the Bridge
   versions.ts           the supported ranges, Charts ^3.0 and Bridge ^3.1, and the version check
   state.ts              the state folder, nautilus-lookout/
   errors.ts             the error codes; every error exits with code 1
-src/view/               `lookout view`, ported from the Bridge viewer's readiness screen
+src/view/               `lookout view`, ported from the former Bridge readiness screen
   app.ts                the terminal session: the terminal check, the 2-second poll, the keys, the check and fix children, and the shutdown
   model.ts              the pure state: rows, labels, fix hints from hints.ts, filters, selection, row age, layout choice, and keys
   draw.ts               the screen's surfaces and status bar, and the Ink elements that draw them
@@ -118,7 +118,7 @@ Prints the saved report without checking, in the same text or JSON form as `chec
 
 ### `lookout view [--json]`
 
-Shows the saved report in the terminal, with the look and behaviour of the Bridge viewer's readiness screen. It needs an interactive terminal on standard input and output; without one, it prints `lookout view needs an interactive terminal`, or the `no-terminal` error with `--json`, and exits with code 1. It loads Ink only after that check.
+Shows the saved report in the terminal. It needs an interactive terminal on standard input and output; without one, it prints `lookout view needs an interactive terminal`, or the `no-terminal` error with `--json`, and exits with code 1. It loads Ink only after that check.
 
 The first row is the title, `Lookout · agent readiness`, and the last row is the status bar. From 100 columns, the screen shows the overview across the full width, and below it the repository list on the left and the selected repository's detail on the right. The left column is a third of the width and at least 44 columns. Below 100 columns, it shows the overview and the list, and `Enter` opens the selected repository's detail as a full screen.
 
