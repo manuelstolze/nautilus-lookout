@@ -8,7 +8,11 @@ This document describes how nautilus-lookout is laid out and what its commands d
 bin/lookout.js          the `lookout` command: checks the Node version, then loads scripts/lookout.ts
 scripts/lookout.ts      the composition root: reads package.json, wires the process runner, environment, and home folder
 scripts/tag-version.mjs tags main with v<version> from package.json; run by .github/workflows/tag-version.yml
-src/adapters/cli.ts     the command line: the command table, dispatch, show, view, describe, and --version
+src/adapters/cli.ts     the command line: the command table, dispatch, show, log, view, describe, and --version
+src/log/                the Lookout log (ADR 0006)
+  events.ts             LOG_EVENTS, the catalog of every lookout.* event, and the record form
+  writer.ts             appends records to lookout-YYYY-MM-DD.jsonl in the state folder, caps and masks texts, and removes files older than 14 days
+  reader.ts             reads a day's file for `lookout log`
 src/readiness/          the readiness check, which came from the Bridge
   readiness.ts          `check` and `check <id>`: finds and version-checks Charts, reads, checks, saves, and prints the report or the row
   suggest.ts            `suggest <id>`: re-checks one repository through the `check <id>` path, updates its row, and prints the failed checks with hints and facts
@@ -24,7 +28,7 @@ src/readiness/          the readiness check, which came from the Bridge
   charts.ts             the Charts commands: catalog list, find, and show
   modules.ts            finding `charts` and `bridge` on PATH or through NAUTILUS_CHARTS and NAUTILUS_BRIDGE, and running them with --json
   versions.ts           the supported ranges, Charts ^4.0 and Bridge ^3.1, and the version check
-  state.ts              the state folder, nautilus-lookout/
+  state.ts              the state folder, nautilus-lookout/, which holds readiness.json and the log files
   errors.ts             the error codes; every error exits with code 1
   json.ts               JSON helpers: reading a JSON object and parsing a module's --json output
   types.ts              the shared types: the environment, command results, the runner, and module locations
@@ -32,14 +36,15 @@ src/view/               `lookout view`, ported from the former Bridge readiness 
   app.ts                the terminal session: the terminal check, the 2-second poll, the keys, the check and fix children, and the shutdown
   model.ts              the pure state: rows, labels, fix hints from hints.ts, filters, selection, row age, layout choice, and keys
   draw.ts               the screen's surfaces and status bar, and the Ink elements that draw them
-  check.ts              runs `lookout check [<id>] --json` as one child at a time
-  fix.ts                runs `bridge specify <id> --readiness --json` for the fix key, apart from the check child
+  check.ts              runs `lookout check [<id>] --json` as one child at a time, and reports a failed child to the log
+  fix.ts                runs `bridge specify <id> --readiness --json` for the fix key, apart from the check child, and reports a failed run to the log
   ui/palette.ts         the view's fixed palette and its colour depths (ADR 0004)
   ui/style.ts           the text of the shared parts: pills, strips, the selected row, the stacked bar, and the status bar
   ui/parts.ts           the shared parts drawn with Ink (ADR 0003)
   ui/text.ts            text helpers: widths in code points, cutting with `…`, and padding
 tests/                  node:test tests
   adapters/             command tests through the CLI, with a fake Charts checkout
+  log/                  tests of the event catalog and the log writer
   readiness/            tests of the checks, readers, facts, modules, and report file, partly carried over from the Bridge
   view/                 tests of the view's model, drawing, children, and terminal session, partly carried over from the Bridge
 docs/adr/               architecture decision records
@@ -74,7 +79,7 @@ A check that does not apply in the row's profile is marked `–`; a repository t
 
 The `checks` list holds every check that applies in the row's profile, and `total` counts them; the example shortens it. `guidance_tokens` is null when the repository was not read. Every row has its own `checked_at`; a full check gives every row the report's `checked_at`. A report saved by Lookout 1.x counts as no report. `check` saves the report as `readiness.json` in `$XDG_STATE_HOME/nautilus-lookout/`, or in `~/.local/state/nautilus-lookout/` when `XDG_STATE_HOME` is not set, and replaces the previous report. When Charts is missing or its version is outside `^4.0`, `check` prints the reason and exits with code 1. A completed check exits with code 0 for any repository status.
 
-With `<id>`, `check` re-checks only that repository, with the same checks and reading rules. It reads the saved report, replaces that repository's row with a new `checked_at`, recomputes the totals, and saves the report the same way; the other rows and the report's `checked_at`, the time of the last full check, stay as they were. A repository that Charts lists but the report lacks is added at the end. It prints the heading and that row as text, or with `--json` only the row object. When Charts lists no repository with the ID, it exits with code 1 and `unknown-repository`. When no report is saved yet, or the saved report has an earlier form, it exits with code 1 and `no-report`, with the hint ``No readiness report yet; run `lookout check` first.``, and writes no file.
+With `<id>`, `check` re-checks only that repository, with the same checks and reading rules. It reads the saved report, replaces that repository's row with a new `checked_at`, recomputes the totals, and saves the report the same way; the other rows and the report's `checked_at`, the time of the last full check, stay as they were. A repository that Charts lists but the report lacks is added at the end. It prints the heading and that row as text, or with `--json` only the row object. When Charts lists no repository with the ID, it exits with code 1 and `unknown-repository`. When no report is saved yet, or the saved report has an earlier form, it exits with code 1 and `no-report`, with the hint ``No readiness report yet; run `lookout check` first.``, and writes no report file.
 
 ### `lookout suggest <id> [--json]`
 
@@ -165,11 +170,48 @@ The status bar shows `checking…` while a check runs, the keys, and a pill per 
 | `Esc` | List | Clear the text filter, then the status filter, then quit |
 | `q`, Ctrl-C | List | Quit |
 
-The selection keeps its repository ID across refreshes, new reports, and filters; when the ID is gone, the first shown row is selected. Only one check runs at a time: `s` and `c` do nothing while one runs. When the child ends, the view reads the saved report again. The view reads the saved report every 2 seconds. A fix run runs apart from the check, so `f` never waits for `s` or `c`, and only one fix run runs at a time. `f` does nothing on `check failed` and `not checked` rows, on `fully ready` rows, and while a fix run is active. On `q`, Ctrl-C, SIGTERM, or SIGHUP, it sends SIGTERM to a running check child and a running fix child, waits for both to stop, and restores the terminal: it leaves the alternate screen, shows the cursor, and turns raw mode off. The view itself writes no files; only the check child writes the report.
+The selection keeps its repository ID across refreshes, new reports, and filters; when the ID is gone, the first shown row is selected. Only one check runs at a time: `s` and `c` do nothing while one runs. When the child ends, the view reads the saved report again. The view reads the saved report every 2 seconds. A fix run runs apart from the check, so `f` never waits for `s` or `c`, and only one fix run runs at a time. `f` does nothing on `check failed` and `not checked` rows, on `fully ready` rows, and while a fix run is active. On `q`, Ctrl-C, SIGTERM, or SIGHUP, it sends SIGTERM to a running check child and a running fix child, waits for both to stop, and restores the terminal: it leaves the alternate screen, shows the cursor, and turns raw mode off. The view itself writes no files except its records in the Lookout log; only the check child writes the report.
 
 The view looks up `bridge` once when it starts, after its first draw: through `NAUTILUS_BRIDGE`, which names a Bridge checkout whose `bin/bridge.js` it runs with Node, or else `bridge` on `PATH`. It reads `bridge --version --json` and uses the Bridge only within `^3.1`, the first Bridge with `bridge specify --readiness`. When `bridge` is missing or its version is outside the range, the view works as before, without the fix key ([rule II](../CONSTITUTION.md#ii-the-lookout-needs-charts-and-reaches-other-modules-only-through-their-commands), [nautilus-bridge ADR 0036](https://github.com/manuelstolze/nautilus-bridge/blob/main/docs/adr/0036-the-bridge-and-the-lookout-call-each-other-through-their-commands.md)). The Bridge's default harness applies.
 
 The view uses its own fixed palette based on gruvbox dark ([ADR 0004](adr/0004-the-view-uses-its-own-palette.md)). It writes 24-bit colours when `COLORTERM` is `truecolor` or `24bit`, the 256 colours when `TERM` contains `256color`, and the 16 ANSI colours otherwise. With `NO_COLOR`, pills show their label in brackets, such as `[ready 7]`; the selected row starts with `>`; the stacked bar uses `█`, `▓`, and `░`; and the view writes no escape sequences for colours or styles.
+
+### `lookout log [--date <YYYY-MM-DD>] [--json]`
+
+Prints the Lookout log of today, or with `--date` of a kept earlier UTC day, one line per record: `<Timestamp> <repository ID or "lookout"> <event label> <Body>`, where the label is the event name without `lookout.`.
+
+```text
+2026-12-04T10:00:00Z alpha repository.checked alpha is ready
+2026-12-04T10:00:02Z lookout check.completed Checked 1 repositories
+```
+
+With `--json`, it prints the stored lines unchanged. A line that is not a record prints as `<unreadable line N>`, on standard error with `--json`, and the rest still prints. With no state folder or no file for today, it prints nothing and exits with code 0. A `--date` that is not a valid date, or names a day without a file, an unknown option, or `--date` without a value is a `usage` error. `lookout log` needs no Charts, Git, or Bridge, and writes no record or file itself.
+
+#### The log
+
+The Lookout writes each event as one JSON object on its own line to `lookout-YYYY-MM-DD.jsonl` in the state folder, with the file date from the record's UTC date, so the state folder holds `readiness.json` and up to 14 log files. The format is the OpenTelemetry logs data model, as the Bridge's watcher log uses it ([ADR 0006](adr/0006-the-lookout-log-follows-the-opentelemetry-logs-data-model.md)):
+
+```json
+{"Timestamp":"2026-12-04T10:00:00Z","SeverityText":"INFO","SeverityNumber":9,"Body":"alpha is ready","Attributes":{"event.name":"lookout.repository.checked","lookout.command":"check","process.pid":4242,"repository.id":"alpha","status":"ready","profile":"code","passed":8,"total":11,"duration_ms":1840}}
+```
+
+A record has exactly the keys `Timestamp` (UTC, to the second), `SeverityText` and `SeverityNumber` (`INFO` 9, `WARN` 13, `ERROR` 17, fixed per event name), `Body`, and `Attributes`. `Attributes` always holds `event.name`, `lookout.command` (`check`, `suggest`, or `view`), and `process.pid`, and `repository.id` for an event about one repository. Each event is one append, so several processes, such as the view and its check child, write to one file without mixing records.
+
+| Event | Severity | When | Attributes (optional in brackets) |
+| --- | --- | --- | --- |
+| `lookout.repository.checked` | INFO | A read ended `fully ready`, `ready`, `not ready`, or `not checked` | `repository.id`, `status`, `profile`, `passed`, `total`, `duration_ms` [`reason`, `truncated`] |
+| `lookout.repository.check_failed` | WARN | A read ended `check failed` | `repository.id`, `profile`, `reason`, `duration_ms` [`truncated`] |
+| `lookout.check.completed` | INFO | `check` or `check <id>` saved the report | `repository.count`, `duration_ms` [`repository.id` for a re-check, `totals.fully_ready`, `totals.ready`, `totals.not_ready`, `totals.check_failed`, `totals.not_checked` for a full check] |
+| `lookout.check.failed` | ERROR | `check` ended with an error | `error.code`, `duration_ms` [`repository.id`]; the message is the `Body` |
+| `lookout.suggest.completed` | INFO | `suggest` printed its suggestions | `repository.id`, `report_updated`, `duration_ms` |
+| `lookout.suggest.failed` | ERROR | `suggest` ended with an error | `error.code`, `duration_ms` [`repository.id`] |
+| `lookout.view.check.failed` | ERROR | The view's check child failed | `process.command_args`, `stderr` [`exit.code`, `signal`, `truncated`] |
+| `lookout.view.fix.failed` | ERROR | The view's fix run failed | `repository.id`, `stderr` [`exit.code`, `signal`, `truncated`] |
+| `lookout.view.fix.opened` | INFO | The view's fix run opened a specify session | `repository.id`, `space` |
+
+`duration_ms` is the time of one repository's read, or of the whole run. Usage errors are logged by no command, and `show`, `describe`, `--version`, and the view's own start, keys, and polls log nothing. A child stopped because the view closed is not logged, and the view's notices do not change. A check child that fails leaves its own `lookout.check.failed` and the view's `lookout.view.check.failed`.
+
+A logged text, such as `reason` or `stderr`, keeps its last 16 KiB with `truncated: true` when it is longer, and user information in a URL (`scheme://user:secret@host`) is replaced by `***`. Before its first record in a process, the Lookout deletes `lookout-YYYY-MM-DD.jsonl` files older than the last 14 UTC days, today included, and no other file; `lookout log` deletes nothing. Logging never changes a command's output, exit code, or saved report, and a log file that cannot be created, appended, or cleaned up is skipped without a message. `lookout describe --json` lists every event under the `log` command's `events`. Adding an event or an attribute is a minor version change; renaming or removing one, or changing its meaning, is a major change.
 
 ### `lookout describe [--json]`
 
