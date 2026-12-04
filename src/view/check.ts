@@ -18,6 +18,15 @@ export type CheckChild = {
 };
 
 export type CheckSpawnOptions = { stdio: ["ignore", "pipe", "pipe"] };
+// How a check child failed, for the Lookout log: the whole standard error the
+// view kept, with the exit code or signal. The notice shows only the last line.
+export type CheckFailure = {
+  args: string[];
+  code: number | null;
+  signal: NodeJS.Signals | null;
+  stderr: string;
+  error?: string;
+};
 export type CheckControllerOptions = {
   // The `lookout` command, and the arguments before `check`, such as the
   // path of bin/lookout.js when the command is Node.
@@ -25,6 +34,8 @@ export type CheckControllerOptions = {
   prefix?: string[];
   spawn?: (command: string, args: string[], options: CheckSpawnOptions) => CheckChild;
   kill?: (child: CheckChild, signal: "SIGTERM") => void;
+  // Called once for each child that failed; not for one stopped on close.
+  onFailure?: (failure: CheckFailure) => void;
 };
 export type CheckController = {
   // Starts a full check, or a re-check of one repository; does nothing and
@@ -70,6 +81,7 @@ export function createCheckController(options: CheckControllerOptions = {}): Che
   let stdoutOutput = "";
   let stderrOutput = "";
   let completion: Promise<void> | undefined;
+  let currentArgs: string[] = [];
   let resolveCompletion: (() => void) | undefined;
 
   const lastStderrLine = (): string | undefined => stderrOutput.trim().split(/\r?\n/).filter(Boolean).at(-1);
@@ -89,6 +101,15 @@ export function createCheckController(options: CheckControllerOptions = {}): Che
         ?? jsonErrorMessage(stdoutOutput)
         ?? (error ? errorMessage(error) : `lookout check exited with ${signal ?? `code ${code}`}`),
     };
+    if (currentState.status === "error") {
+      options.onFailure?.({
+        args: currentArgs,
+        code,
+        signal,
+        stderr: stderrOutput,
+        ...(error ? { error: errorMessage(error) } : {}),
+      });
+    }
     resolveCompletion?.();
     resolveCompletion = undefined;
   };
@@ -101,12 +122,14 @@ export function createCheckController(options: CheckControllerOptions = {}): Che
       stdoutOutput = "";
       stderrOutput = "";
       exited = false;
+      currentArgs = checkArgs(id);
       let nextChild: CheckChild;
       try {
-        nextChild = spawn(command, [...prefix, ...checkArgs(id)], { stdio: ["ignore", "pipe", "pipe"] });
+        nextChild = spawn(command, [...prefix, ...currentArgs], { stdio: ["ignore", "pipe", "pipe"] });
       } catch (error) {
         exited = true;
         currentState = { status: "error", reason: errorMessage(error) };
+        options.onFailure?.({ args: currentArgs, code: null, signal: null, stderr: "", error: errorMessage(error) });
         return Promise.resolve();
       }
       child = nextChild;

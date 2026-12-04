@@ -16,6 +16,16 @@ export type FixResult =
   | { status: "failed"; reason: string }
   | { status: "stopped" };
 
+// How a fix child failed, for the Lookout log: the repository, the exit code
+// or signal, and the standard error the view kept.
+export type FixFailure = {
+  id: string;
+  code: number | null;
+  signal: NodeJS.Signals | null;
+  stderr: string;
+  error?: string;
+};
+
 export type FixControllerOptions = {
   // The `bridge` command, and the arguments before `specify`, such as the
   // path of bin/bridge.js when NAUTILUS_BRIDGE names a checkout.
@@ -23,6 +33,8 @@ export type FixControllerOptions = {
   prefix?: string[];
   spawn?: (command: string, args: string[], options: CheckSpawnOptions) => CheckChild;
   kill?: (child: CheckChild, signal: "SIGTERM") => void;
+  // Called once for each fix run that failed; not for one stopped on close.
+  onFailure?: (failure: FixFailure) => void;
 };
 
 export type FixController = {
@@ -86,6 +98,7 @@ export function createFixController(options: FixControllerOptions = {}): FixCont
       try {
         nextChild = spawn(command, [...prefix, ...fixArgs(id)], { stdio: ["ignore", "pipe", "pipe"] });
       } catch (error) {
+        options.onFailure?.({ id, code: null, signal: null, stderr: "", error: errorMessage(error) });
         return Promise.resolve({ status: "failed", reason: errorMessage(error) });
       }
       child = nextChild;
@@ -100,10 +113,13 @@ export function createFixController(options: FixControllerOptions = {}): FixCont
           exited = true;
           if (stopping) return resolve({ status: "stopped" });
           const firstLine = stderr.split(/\r?\n/).map((line) => line.trim()).find(Boolean);
+          const failure = { id, code, signal, stderr, ...(error ? { error: errorMessage(error) } : {}) };
           if (!error && code === 0 && signal === null) {
             const space = openedSpace(stdout);
+            if (!space) options.onFailure?.(failure);
             return resolve(space ? { status: "opened", space } : { status: "failed", reason: firstLine ?? "bridge specify printed no space" });
           }
+          options.onFailure?.(failure);
           resolve({
             status: "failed",
             reason: firstLine

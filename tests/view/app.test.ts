@@ -224,6 +224,102 @@ describe("lookout view in a terminal", () => {
 
 const BRIDGE: ModuleLocation = { command: "bridge", args: [], available: true, overridden: false };
 
+describe("the view's log records", () => {
+  type Written = { name: string; body: string; attributes: Record<string, unknown> };
+  const recorder = () => {
+    const written: Written[] = [];
+    return { written, log: { write: (name: string, body: string, attributes: Record<string, unknown> = {}) => { written.push({ name, body, attributes }); } } };
+  };
+
+  test("a failed check child logs its whole stderr, exit code, and arguments, while the notice shows the last line", async () => {
+    await withState(async (directory) => {
+      writeReadiness(directory, statusReport());
+      const child = new FakeChild();
+      const { written, log } = recorder();
+      const result = await runInTerminal({
+        stateDirectory: directory,
+        log,
+        check: { spawn: () => child as unknown as CheckChild },
+      }, async (press, states) => {
+        press("s");
+        await wait(20);
+        child.stderr.emit("data", "line one\nline two\nCharts is not available at charts\n");
+        child.exit(1);
+        await wait(50);
+        assert.deepEqual(states.at(-1)?.check, { status: "error", reason: "Charts is not available at charts" });
+        press("q");
+      });
+      assert.equal(result.code, 0, result.stderr);
+      assert.equal(written.length, 1);
+      assert.equal(written[0]?.name, "lookout.view.check.failed");
+      assert.equal(written[0]?.attributes.stderr, "line one\nline two\nCharts is not available at charts\n");
+      assert.equal(written[0]?.attributes["exit.code"], 1);
+      assert.deepEqual(written[0]?.attributes["process.command_args"], ["check", "--json"]);
+    });
+  });
+
+  test("a failed fix run logs its repository and stderr; an opened session logs its space", async () => {
+    await withState(async (directory) => {
+      writeReadiness(directory, statusReport("2026-11-27T12:00:00.000Z"));
+      const children: FakeChild[] = [];
+      const { written, log } = recorder();
+      const result = await runInTerminal({
+        stateDirectory: directory,
+        log,
+        bridge: async () => BRIDGE,
+        fix: { spawn: () => { const child = new FakeChild(); children.push(child); return child as unknown as CheckChild; } },
+      }, async (press) => {
+        await wait(20);
+        press("2");
+        press("f");
+        await wait(20);
+        children[0]?.stderr.emit("data", "bridge says\nno local path\n");
+        children[0]?.exit(1);
+        await wait(30);
+        press("f");
+        await wait(20);
+        children[1]?.stdout.emit("data", '{"repository":"Lookbook","space":"nautilus-lookbook"}');
+        children[1]?.exit(0);
+        await wait(30);
+        press("q");
+      });
+      assert.equal(result.code, 0, result.stderr);
+      assert.deepEqual(written.map((entry) => entry.name), ["lookout.view.fix.failed", "lookout.view.fix.opened"]);
+      assert.deepEqual(written[0]?.attributes, { "repository.id": "Lookbook", "exit.code": 1, stderr: "bridge says\nno local path\n" });
+      assert.deepEqual(written[1]?.attributes, { "repository.id": "Lookbook", space: "nautilus-lookbook" });
+    });
+  });
+
+  test("closing the view while a check or fix child runs logs neither", async () => {
+    await withState(async (directory) => {
+      writeReadiness(directory, statusReport("2026-11-27T12:00:00.000Z"));
+      const checkChild = new FakeChild();
+      const fixChild = new FakeChild();
+      const { written, log } = recorder();
+      await runInTerminal({
+        stateDirectory: directory,
+        log,
+        bridge: async () => BRIDGE,
+        check: { spawn: () => checkChild as unknown as CheckChild },
+        fix: { spawn: () => fixChild as unknown as CheckChild },
+      }, async (press) => {
+        await wait(20);
+        press("2");
+        press("s");
+        press("f");
+        await wait(20);
+        press("q");
+        await wait(50);
+        checkChild.stderr.emit("data", "terminated\n");
+        fixChild.stderr.emit("data", "terminated\n");
+        checkChild.exit(null, "SIGTERM");
+        fixChild.exit(null, "SIGTERM");
+      });
+      assert.deepEqual(written, []);
+    });
+  });
+});
+
 describe("the fix key in a terminal", () => {
   test("f starts a fix child while a check child runs, and other keys keep working", async () => {
     await withState(async (directory) => {

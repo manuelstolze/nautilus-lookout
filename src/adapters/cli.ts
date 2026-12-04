@@ -199,6 +199,7 @@ async function runViewCommand(
   dependencies: CliDependencies,
   stdout: (text: string) => void,
   fail: (code: ErrorCode, message: string) => number,
+  log: () => Log,
 ): Promise<number> {
   if (args.includes("--help") || args.includes("-h")) {
     stdout("Usage: lookout view [--json]\n\nShows the saved readiness report in the terminal.\nUse --json to print errors as JSON.\n");
@@ -212,6 +213,7 @@ async function runViewCommand(
     stateDirectory: dependencies.stateDirectory ?? defaultStateDirectory(dependencies.environment, dependencies.homeDirectory),
     environment: dependencies.environment,
     fail,
+    log: log(),
   });
 }
 
@@ -286,7 +288,7 @@ export async function runCli(argv: string[], dependencies: CliDependencies): Pro
     });
   }
   if (command === "show") return runShow(rest, dependencies, stdout, fail);
-  if (command === "view") return runViewCommand(rest, dependencies, stdout, fail);
+  if (command === "view") return runViewCommand(rest, dependencies, stdout, fail, () => logFor("view"));
   if (command === "describe" || command === "--version") {
     if (rest.some((argument) => argument !== "--json")) return fail("usage", `usage: lookout ${command} [--json]`);
     if (command === "--version") {
