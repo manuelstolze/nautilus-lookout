@@ -276,14 +276,14 @@ describe("lookout suggest: the saved report", () => {
 });
 
 describe("lookout suggest: errors and unreadable repositories", () => {
-  test("an unknown ID or a system exits 1 with unknown-repository", async () => {
+  test("an unknown ID or a system exits 2 with unknown-repository", async () => {
     await withSuggest(async (run) => {
       for (const id of ["delta", "platform"]) {
         const json = await run(["suggest", id, "--json"]);
-        assert.equal(json.code, 1);
+        assert.equal(json.code, 2);
         assert.equal(JSON.parse(json.stdout).error.code, "unknown-repository");
         const text = await run(["suggest", id]);
-        assert.equal(text.code, 1);
+        assert.equal(text.code, 2);
         assert.equal(text.stderr, `Charts does not list a repository with the ID ${id}\n`);
       }
     });
@@ -323,7 +323,7 @@ describe("lookout suggest: errors and unreadable repositories", () => {
         const flag = json ? ["--json"] : [];
         const check = await run(["check", ...flag], { environment });
         const suggest = await run(["suggest", "alpha", ...flag], { environment });
-        assert.equal(suggest.code, 1);
+        assert.equal(suggest.code, 4);
         assert.deepEqual({ ...suggest, code: check.code }, check);
         if (json) assert.equal(JSON.parse(suggest.stdout).error.code, "external");
         else assert.match(suggest.stderr, /^Charts is not available at /);
@@ -345,7 +345,7 @@ describe("lookout suggest: errors and unreadable repositories", () => {
           stdout: (text) => { stdout += text; },
           stderr: () => {},
         });
-        assert.equal(code, 1, version);
+        assert.equal(code, 4, version);
         const error = JSON.parse(stdout).error;
         assert.equal(error.code, "module-version-unsupported", version);
         assert.deepEqual(error.details, { module: "charts", version, supported_range: "^4.0" });
@@ -519,7 +519,7 @@ describe("lookout suggest: the log", () => {
 
   test("an error that ends the command logs suggest.failed; a usage error logs nothing", async () => {
     await withSuggest(async (run, { state }) => {
-      assert.equal((await run(["suggest", "nope", "--json"])).code, 1);
+      assert.equal((await run(["suggest", "nope", "--json"])).code, 2);
       const [line] = await read(state);
       assert.equal(line!.Attributes["event.name"], "lookout.suggest.failed");
       assert.equal(line!.SeverityText, "ERROR");

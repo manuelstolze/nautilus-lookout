@@ -137,14 +137,14 @@ describe("lookout check", () => {
     });
   });
 
-  test("exits 1 with the reason when charts is not on PATH", async () => {
+  test("exits 4 with the reason when charts is not on PATH", async () => {
     await withCharts(undefined, async (run) => {
       const text = await run(["check"], { environment: { PATH: "" } });
-      assert.equal(text.code, 1);
+      assert.equal(text.code, 4);
       assert.equal(text.stdout, "");
       assert.equal(text.stderr, "Charts is not available at charts\n");
       const json = await run(["check", "--json"], { environment: { PATH: "" } });
-      assert.equal(json.code, 1);
+      assert.equal(json.code, 4);
       assert.deepEqual(JSON.parse(json.stdout), {
         error: { code: "external", message: "Charts is not available at charts", details: { module: "charts", path: "charts" } },
       });
@@ -152,22 +152,22 @@ describe("lookout check", () => {
     });
   });
 
-  test("exits 1 with the reason when NAUTILUS_CHARTS names a folder without Charts", async () => {
+  test("exits 4 with the reason when NAUTILUS_CHARTS names a folder without Charts", async () => {
     await withCharts(undefined, async (run) => {
       const result = await run(["check"], { environment: { NAUTILUS_CHARTS: "/nonexistent/charts" } });
-      assert.equal(result.code, 1);
+      assert.equal(result.code, 4);
       assert.equal(result.stderr, "Charts is not available at /nonexistent/charts/bin/charts.js\n");
     });
   });
 
   for (const version of ["3.0.0", "5.0.0"]) {
-    test(`exits 1 with the reason when Charts reports the unsupported version ${version}`, async () => {
+    test(`exits 4 with the reason when Charts reports the unsupported version ${version}`, async () => {
       await withCharts(twoRepositories, async (run) => {
         const text = await run(["check"]);
-        assert.equal(text.code, 1);
+        assert.equal(text.code, 4);
         assert.equal(text.stderr, `Charts version ${version} is not supported. version ${version} is outside supported range ^4.0\n`);
         const json = await run(["check", "--json"]);
-        assert.equal(json.code, 1);
+        assert.equal(json.code, 4);
         assert.deepEqual(JSON.parse(json.stdout).error.details, { module: "charts", version, supported_range: "^4.0" });
         assert.equal(JSON.parse(json.stdout).error.code, "module-version-unsupported");
         assert.equal(existsSync(join(json.state, "readiness.json")), false);
@@ -222,10 +222,10 @@ describe("lookout check", () => {
     });
   });
 
-  test("exits 1 with the Charts reason when no catalogs are registered", async () => {
+  test("exits 4 with the Charts reason when no catalogs are registered", async () => {
     await withCharts({}, async (run) => {
       const result = await run(["check"]);
-      assert.equal(result.code, 1);
+      assert.equal(result.code, 4);
       assert.equal(
         result.stderr,
         "charts catalog list failed: No catalogs are registered. Run `charts catalog create` or `charts catalog clone` first.\n",
@@ -304,34 +304,34 @@ describe("lookout check <id>", () => {
     });
   });
 
-  test("exits 1 with unknown-repository when Charts does not list the ID as a repository", async () => {
+  test("exits 2 with unknown-repository when Charts does not list the ID as a repository", async () => {
     await withCharts(threeRepositories, async (run) => {
       assert.equal((await run(["check"])).code, 0);
       const path = join((await run(["show"])).state, "readiness.json");
       const saved = await readFile(path, "utf8");
       for (const id of ["delta", "platform"]) {
         const json = await run(["check", id, "--json"]);
-        assert.equal(json.code, 1);
+        assert.equal(json.code, 2);
         assert.equal(JSON.parse(json.stdout).error.code, "unknown-repository");
         const text = await run(["check", id]);
-        assert.equal(text.code, 1);
+        assert.equal(text.code, 2);
         assert.match(text.stderr, new RegExp(`Charts does not list a repository with the ID ${id}`));
       }
       assert.equal(await readFile(path, "utf8"), saved);
     });
   });
 
-  test("exits 1 with no-report and the hint when no report is saved, creating no file", async () => {
+  test("exits 2 with no-report and the hint when no report is saved, creating no file", async () => {
     await withCharts(threeRepositories, async (run) => {
       const json = await run(["check", "alpha", "--json"]);
-      assert.equal(json.code, 1);
+      assert.equal(json.code, 2);
       assert.deepEqual(JSON.parse(json.stdout).error, {
         code: "no-report",
         message: "No readiness report yet; run `lookout check` first.",
         details: {},
       });
       const text = await run(["check", "alpha"]);
-      assert.equal(text.code, 1);
+      assert.equal(text.code, 2);
       assert.equal(text.stderr, "No readiness report yet; run `lookout check` first.\n");
       assert.equal(existsSync(join(json.state, "readiness.json")), false);
     });
@@ -389,7 +389,7 @@ describe("lookout check: profiles and earlier reports", () => {
       assert.equal(show.stdout, "No readiness report yet; run `lookout check`.\n");
       assert.equal((await run(["show", "--json"])).stdout, "{\"report\":null}\n");
       const one = await run(["check", "alpha", "--json"]);
-      assert.equal(one.code, 1);
+      assert.equal(one.code, 2);
       assert.equal(JSON.parse(one.stdout).error.code, "no-report");
     });
   });
@@ -459,7 +459,7 @@ describe("lookout check: the log", () => {
   test("missing Charts prints the same error and logs one check.failed", async () => {
     await withCharts(undefined, async (run) => {
       const result = await run(["check", "--json"]);
-      assert.equal(result.code, 1);
+      assert.equal(result.code, 4);
       assert.equal(JSON.parse(result.stdout).error.code, "external");
       const lines = await logLines(result.state);
       assert.equal(lines.length, 1);

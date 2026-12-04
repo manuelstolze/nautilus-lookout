@@ -5,7 +5,7 @@
 
 import { ChartCommandError, showChart } from "./charts.ts";
 import { noopLog } from "../log/writer.ts";
-import { ERROR_EXIT_CODE, errorOutput, lookoutError } from "./errors.ts";
+import { errorExitCode, errorOutput, lookoutError } from "./errors.ts";
 import { chartsFacts, treeFacts, type RepositoryFacts } from "./facts.ts";
 import type { Evaluation } from "./checks.ts";
 import { CHECK_PATHS, fixHint, isCheckName } from "./hints.ts";
@@ -163,7 +163,7 @@ export async function runSuggest(args: string[], dependencies: ReadinessDependen
     }
     if (json) stdout(`${JSON.stringify(errorOutput(error))}\n`);
     else stderr(`${message}\n`);
-    return ERROR_EXIT_CODE;
+    return errorExitCode(error.code);
   };
   if (args.includes("--help") || args.includes("-h")) {
     stdout(`${usage()}\n`);

@@ -1,5 +1,5 @@
 import { ChartCommandError, listCharts, showChart } from "./charts.ts";
-import { ERROR_EXIT_CODE, errorOutput, lookoutError } from "./errors.ts";
+import { errorExitCode, errorOutput, lookoutError } from "./errors.ts";
 import type { LookoutError } from "./errors.ts";
 import {
   readReadiness,
@@ -154,7 +154,7 @@ export async function runReadiness(args: string[], dependencies: ReadinessDepend
     if (dependencies.renderError) return dependencies.renderError(error, json);
     if (json) stdout(`${JSON.stringify(errorOutput(error))}\n`);
     else stderr(`${message}\n`);
-    return ERROR_EXIT_CODE;
+    return errorExitCode(error.code);
   };
   if (args.includes("--help") || args.includes("-h")) {
     stdout(`${usage()}\n`);

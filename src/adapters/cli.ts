@@ -1,8 +1,8 @@
 import { LOG_EVENTS, type LogEvent } from "../log/events.ts";
 import { isDate, readLogFile, readableRecord } from "../log/reader.ts";
 import { createLog, utcDate, type Log, type LogCommand } from "../log/writer.ts";
-import { ERROR_CODES, ERROR_EXIT_CODE, errorOutput, lookoutError } from "../readiness/errors.ts";
-import type { ErrorCode } from "../readiness/errors.ts";
+import { ERROR_CODES, errorExitCode, errorOutput, lookoutError } from "../readiness/errors.ts";
+import type { ErrorCategory, ErrorCode } from "../readiness/errors.ts";
 import type { ReaderDependencies } from "../readiness/readers.ts";
 import { readReadiness } from "../readiness/readiness-file.ts";
 import { runReadiness, table } from "../readiness/readiness.ts";
@@ -161,7 +161,7 @@ export const COMMANDS: CommandSpec[] = [
 ];
 
 export type Description = ModuleInfo & {
-  errors: Array<{ code: ErrorCode; exit_code: number; meaning: string }>;
+  errors: Array<{ code: ErrorCode; category: ErrorCategory; exit_code: number; meaning: string }>;
   commands: CommandSpec[];
 };
 
@@ -172,7 +172,8 @@ export function describeModule(info: ModuleInfo): Description {
     version: info.version,
     errors: (Object.keys(ERROR_CODES) as ErrorCode[]).map((code) => ({
       code,
-      exit_code: ERROR_EXIT_CODE,
+      category: ERROR_CODES[code].category,
+      exit_code: errorExitCode(code),
       meaning: ERROR_CODES[code].meaning,
     })),
     commands: COMMANDS,
@@ -183,7 +184,7 @@ function describeText(description: Description): string {
   const lines = [`${description.module} ${description.version}`, "Commands:"];
   for (const command of description.commands) lines.push(`  ${usageLine(command)}`, `      ${command.summary}`);
   lines.push("Error codes:");
-  for (const error of description.errors) lines.push(`  ${error.code} (exit ${error.exit_code}): ${error.meaning}`);
+  for (const error of description.errors) lines.push(`  ${error.code} (${error.category}, exit ${error.exit_code}): ${error.meaning}`);
   return `${lines.join("\n")}\n`;
 }
 
@@ -321,7 +322,7 @@ export async function runCli(argv: string[], dependencies: CliDependencies): Pro
     const error = lookoutError(code, message);
     if (json) stdout(`${JSON.stringify(errorOutput(error))}\n`);
     else stderr(`${error.message}\n`);
-    return ERROR_EXIT_CODE;
+    return errorExitCode(error.code);
   };
 
   if (command === undefined || command === "--help" || command === "-h") {

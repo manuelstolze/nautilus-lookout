@@ -24,7 +24,7 @@ function helpCommands(text: string): string[] {
 type Described = {
   module: string;
   version: string;
-  errors: Array<{ code: string; exit_code: number; meaning: string }>;
+  errors: Array<{ code: string; category: string; exit_code: number; meaning: string }>;
   commands: Array<{
     name: string;
     usage: string;
@@ -80,23 +80,29 @@ describe("describe --json", () => {
     ]);
   });
 
-  test("lists every error code, for Charts missing, Charts version, and usage, each with exit code 1", () => {
+  test("lists every error code, for Charts missing, Charts version, and usage, with its category and exit code", () => {
     const description = JSON.parse(run(["describe", "--json"]).stdout) as Described;
     assert.deepEqual(description.errors.map(({ code }) => code), Object.keys(ERROR_CODES));
-    for (const code of ["usage", "external", "module-version-unsupported", "unsupported-runtime", "unknown-repository", "no-report", "no-terminal"]) {
-      assert.ok(description.errors.some((error) => error.code === code), code);
-    }
-    for (const error of description.errors) {
-      assert.equal(error.exit_code, 1, error.code);
-      assert.ok(error.meaning.length > 0, error.code);
-    }
+    assert.deepEqual(
+      Object.fromEntries(description.errors.map(({ code, category, exit_code }) => [code, [category, exit_code]])),
+      {
+        usage: ["usage", 1],
+        external: ["external", 4],
+        "module-version-unsupported": ["external", 4],
+        "unsupported-runtime": ["external", 4],
+        "unknown-repository": ["not-found", 2],
+        "no-report": ["not-found", 2],
+        "no-terminal": ["refused", 3],
+      },
+    );
+    for (const error of description.errors) assert.ok(error.meaning.length > 0, error.code);
   });
 
   test("prints a prose list without --json and refuses arguments", () => {
     const text = run(["describe"]);
     assert.equal(text.status, 0, text.stderr);
     assert.match(text.stdout, /^lookout \S+\nCommands:\n  check \[<id>\] \[--json\]\n/);
-    assert.match(text.stdout, /\nError codes:\n  usage \(exit 1\): /);
+    assert.match(text.stdout, /\nError codes:\n  usage \(usage, exit 1\): /);
     const extra = run(["describe", "extra", "--json"]);
     assert.equal(extra.status, 1);
     assert.equal(JSON.parse(extra.stdout).error.code, "usage");
