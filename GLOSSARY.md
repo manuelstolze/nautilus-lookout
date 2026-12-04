@@ -117,7 +117,7 @@ The Nautilus module, with the command `charts`, that lists systems, repositories
 _Avoid_: catalog tool, registry
 
 **Workflow module**:
-A Nautilus module that calls other modules through their commands: the Bridge, the Lookout, and Sonar. The [Bridge glossary](https://github.com/manuelstolze/nautilus-bridge/blob/main/GLOSSARY.md) holds the stack-wide definition.
+A Nautilus module that calls other modules through their commands to do its work: the Bridge, the Lookout, and Sonar. A record module, such as Charts, the Logbook, or the Library, keeps only its own data and calls no other module. Only workflow modules call other modules ([ADR 0008](docs/adr/0008-the-lookout-reaches-other-modules-only-through-their-commands.md)).
 _Avoid_: orchestrator
 
 **Module owner**:

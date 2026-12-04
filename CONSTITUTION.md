@@ -1,24 +1,27 @@
 <!--
 Sync Impact Report
 
-1.2.0 (2026-12-04)
-- Version: 1.1.1 → 1.2.0
-- Changed rules: V added. Every change follows docs/conventions.md, the
-  shared skill layout and command-line contract, and a change that
-  departs from it changes that document first, in the Bridge
-  (nautilus-bridge ADR 0039). The preamble keeps CONTRIBUTING.md for the
-  other conventions, such as branch names, commit messages, and checks,
-  and points to rule V for the shared conventions. No other rule
-  changes. Module-owner approval came through the change owner's
-  approval of the NLK-0010 specification.
-- Affected guidance: docs/constitution-history.md, docs/conventions.md,
-  CONTRIBUTING.md, docs/structure.md, and package.json.
+1.3.0 (2026-12-04)
+- Version: 1.2.0 → 1.3.0
+- Changed rules (NLK-0011, approved by the change owner on 2026-12-04):
+  VI. added. The Lookout's documentation never mentions another Nautilus
+  module's documentation and restates what it needs (ADR 0007).
+  V. drops that a change to docs/conventions.md starts with the Bridge
+  and is copied as it is; the Lookout owns its copy, and a change may
+  start in any module and follows in every other module (ADR 0007).
+  II. cites the Lookout's ADR 0001 and ADR 0008 instead of another
+  module's ADRs; the rule's meaning is unchanged.
+  IV. says "The Bridge starts changes." instead of naming where changes
+  start; the rule's meaning is unchanged.
+- Affected guidance: docs/constitution-history.md, docs/adr/,
+  docs/conventions.md, CONTRIBUTING.md, GLOSSARY.md, README.md,
+  docs/structure.md, docs/readiness.md, and package.json.
 - Open follow-up: none.
 -->
 
 # nautilus-lookout Constitution
 
-Version 1.2.0
+Version 1.3.0
 
 These are the mandatory rules for the Lookout. They bind every change to this repository and every agent that works in it. Other guidance in this repository links to these rules instead of repeating them. Other conventions, such as branch names, commit messages, and checks, are in [CONTRIBUTING.md](CONTRIBUTING.md). The shared skill layout and command-line contract are in the shared conventions that [rule V](#v-every-change-follows-the-shared-conventions) binds every change to.
 
@@ -30,7 +33,7 @@ The Lookout checks the agent readiness of the repositories that Charts lists. It
 
 ### II. The Lookout needs Charts and reaches other modules only through their commands
 
-The Lookout is a workflow module: it needs Charts, and it cannot check anything without it ([ADR 0001](docs/adr/0001-agent-readiness-is-its-own-workflow-module.md), [Bridge ADR 0002](https://github.com/manuelstolze/nautilus-bridge/blob/main/docs/adr/0002-only-workflow-modules-call-other-modules.md)). It reaches Charts, and any other module, only through that module's command, with text in and out and `--json`. It reads no other module's files. It checks a module's version before it relies on it. The Lookout works without the Bridge: when `bridge` is missing or its version is unsupported, `lookout view` hides the fix key ([nautilus-bridge ADR 0036](https://github.com/manuelstolze/nautilus-bridge/blob/main/docs/adr/0036-the-bridge-and-the-lookout-call-each-other-through-their-commands.md)).
+The Lookout is a workflow module: it needs Charts, and it cannot check anything without it ([ADR 0001](docs/adr/0001-agent-readiness-is-its-own-workflow-module.md), [ADR 0008](docs/adr/0008-the-lookout-reaches-other-modules-only-through-their-commands.md)). It reaches Charts, and any other module, only through that module's command, with text in and out and `--json`. It reads no other module's files. It checks a module's version before it relies on it. The Lookout works without the Bridge: when `bridge` is missing or its version is unsupported, `lookout view` hides the fix key ([ADR 0008](docs/adr/0008-the-lookout-reaches-other-modules-only-through-their-commands.md)).
 
 ### III. The Lookout alone defines and writes its report
 
@@ -47,7 +50,7 @@ The Lookout is not responsible for:
 
 - Fixing repositories. Fixes go through the Bridge.
 - Storing catalog data. The list of systems and repositories belongs in `nautilus-charts`.
-- Starting changes. Changes start in the Bridge.
+- Starting changes. The Bridge starts changes.
 
 On the change owner's key press in `lookout view`, it may ask the Bridge to open a specify session (`bridge specify <repo> --readiness`); the Bridge and the change owner create and approve the change.
 
@@ -55,7 +58,11 @@ Work that belongs to another module goes to that module.
 
 ### V. Every change follows the shared conventions
 
-Every change to this repository follows the [shared Nautilus conventions](docs/conventions.md): the skill layout and the command-line contract. A change that departs from them changes `docs/conventions.md` first, in the Bridge, and the other modules copy it unchanged in their own changes ([nautilus-bridge ADR 0039](https://github.com/manuelstolze/nautilus-bridge/blob/main/docs/adr/0039-shared-conventions-are-copied-from-the-bridge.md)). The conventions' content stays in that document; this rule holds only the obligation.
+Every change to this repository follows the [shared Nautilus conventions](docs/conventions.md): the skill layout and the command-line contract. The Lookout owns its copy of `docs/conventions.md`. A change that departs from the conventions changes that document first; such a change may start in any module, and the same change follows in every other module's copy, in that module's own change ([ADR 0007](docs/adr/0007-module-documentation-is-self-contained.md)). The conventions' content stays in that document; this rule holds only the obligation.
+
+### VI. The Lookout's documentation is self-contained
+
+The Lookout's documentation never mentions another Nautilus module's documentation: no link to it, no file path into another module, source and state paths included, no plain-text citation of another module's ADR by its number, and no pointer to another module's README, glossary, skills, or other documents. The Lookout restates in its own words what it needs. It may name another module, its commands, and its skills, and it may link to a repository's root. Existing ADRs and constitution history entries stay as written, and Logbook change documents are not covered ([ADR 0007](docs/adr/0007-module-documentation-is-self-contained.md)).
 
 ## Governance
 

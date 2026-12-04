@@ -12,11 +12,21 @@ nautilus-lookout checks the agent readiness of the repositories in Charts. Read 
 
 ## Shared conventions
 
-The skill layout and the command-line contract follow [the shared conventions](./docs/conventions.md), as [rule V](./CONSTITUTION.md#v-every-change-follows-the-shared-conventions) of the constitution requires. `docs/conventions.md` is a copy from the Bridge: change it in [nautilus-bridge](https://github.com/manuelstolze/nautilus-bridge/blob/main/docs/conventions.md) first, then copy it here unchanged in the Lookout's own change. All other rules are in this guide, aligned with the Bridge's branch, commit, version, tooling, repository-file, and check rules.
+The skill layout and the command-line contract follow [the shared conventions](./docs/conventions.md), as [rule V](./CONSTITUTION.md#v-every-change-follows-the-shared-conventions) of the constitution requires. The Lookout owns its copy of `docs/conventions.md`, as every module owns its own: a change to it may start in any module, and the same change follows in every other module's copy in that module's own change ([ADR 0007](./docs/adr/0007-module-documentation-is-self-contained.md)). All other rules are in this guide; every module's `CONTRIBUTING.md` aligns with its branch, commit, version, tooling, repository-file, and check rules.
 
 ## Tooling
 
-The Lookout uses the [shared Nautilus toolchain](https://github.com/manuelstolze/nautilus-bridge/blob/main/docs/overview.md#toolchain). All tooling is TypeScript that Node runs directly: `tsconfig.json` sets `erasableSyntaxOnly`, so the type check (`tsc --noEmit`) rejects, for example, enums and parameter properties, and tests use `node:test`. Add a runtime dependency only when the standard library is not enough, and commit `package-lock.json` with it. The Lookout's only runtime dependencies are Ink and React at exact versions, for `lookout view` ([ADR 0003](./docs/adr/0003-the-view-draws-with-ink-and-react-without-jsx.md)). `bin/lookout.js` is the `lookout` command; it checks Node before it loads the Lookout, and the [README](./README.md#setup) shows how to link it into `~/.local/bin`.
+The Lookout uses the shared Nautilus toolchain:
+
+| Tool | Version |
+| --- | --- |
+| Node | `>=26` |
+| `typescript` | `^7.0.2` |
+| `@types/node` | `^26.6.6` |
+
+Every Nautilus module with a `package.json` declares these versions. A toolchain change may start in any module, and the same change follows in every other module.
+
+All tooling is TypeScript that Node runs directly: `tsconfig.json` sets `erasableSyntaxOnly`, so the type check (`tsc --noEmit`) rejects, for example, enums and parameter properties, and tests use `node:test`. Add a runtime dependency only when the standard library is not enough, and commit `package-lock.json` with it. The Lookout's only runtime dependencies are Ink and React at exact versions, for `lookout view` ([ADR 0003](./docs/adr/0003-the-view-draws-with-ink-and-react-without-jsx.md)). `bin/lookout.js` is the `lookout` command; it checks Node before it loads the Lookout, and the [README](./README.md#setup) shows how to link it into `~/.local/bin`.
 
 Keep production code under `src/`, the entry point in `scripts/`, and tests under `tests/`.
 
@@ -32,10 +42,10 @@ Every Nautilus module has these files at its root.
 | `CLAUDE.md` | A symbolic link to `AGENTS.md` |
 | `CONSTITUTION.md` | The module's mandatory rules, including the rule that binds every change to `docs/conventions.md` |
 | `GLOSSARY.md` | The module's terms |
-| `docs/conventions.md` | The [shared conventions](./docs/conventions.md), copied unchanged from the Bridge |
+| `docs/conventions.md` | The module's own copy of the [shared conventions](./docs/conventions.md) |
 | `LICENSE` | The MIT license |
-| `SECURITY.md` | The security policy, copied unchanged from Charts |
-| `CODE_OF_CONDUCT.md` | The code of conduct, copied unchanged from Charts |
+| `SECURITY.md` | The security policy, the same in every module |
+| `CODE_OF_CONDUCT.md` | The code of conduct, the same in every module |
 
 ## Versions
 
@@ -55,7 +65,7 @@ After the merge, the [`tag-version` workflow](./.github/workflows/tag-version.ym
 
 ## Branches and merge requests
 
-Use a branch for changes that will be shared for review, in this format ([Bridge ADR 0016](https://github.com/manuelstolze/nautilus-bridge/blob/main/docs/adr/0016-commits-and-branches-use-the-ticket-as-their-scope.md)):
+Use a branch for changes that will be shared for review, in this format. The scope is the ticket, not the repository key, because repositories can share a ticket project key and checks that require a tracker ticket do not accept a repository key:
 
 ```text
 <type>/<scope>_<short-description>
@@ -119,13 +129,13 @@ These rules cover commits in this repository. The Lookout makes no commits in th
 
 ## Readiness checks
 
-The checks, the statuses, and how repositories are read are in [docs/readiness.md](./docs/readiness.md). The readiness code in `src/readiness/` came from the Bridge. Since Bridge 3.0.0 removed `bridge readiness` ([Bridge ADR 0035](https://github.com/manuelstolze/nautilus-bridge/blob/main/docs/adr/0035-agent-readiness-moves-to-the-lookout.md)), the Lookout alone maintains it.
+The checks, the statuses, and how repositories are read are in [docs/readiness.md](./docs/readiness.md). The readiness code in `src/readiness/` came from the Bridge when agent readiness became its own module ([ADR 0001](./docs/adr/0001-agent-readiness-is-its-own-workflow-module.md)). Since Bridge 3.0.0 removed `bridge readiness`, the Lookout alone maintains it.
 
 The Lookout writes nothing to the repositories it checks ([rule I](./CONSTITUTION.md#i-the-lookout-checks-repositories-and-writes-nothing-to-them)), and it reaches Charts only through the `charts` command ([rule II](./CONSTITUTION.md#ii-the-lookout-needs-charts-and-reaches-other-modules-only-through-their-commands)). Tests use a fake Charts checkout through `NAUTILUS_CHARTS` and fake Git runners, so they need neither network access nor a real catalog.
 
 ## Skills
 
-Skills follow the [shared skill layout](./docs/conventions.md#skill-layout), which also holds the command that copies the engineering skills from the Bridge. The Lookout has not adopted `newspaper-code-structure` yet, so it copies the engineering skills without it.
+Skills follow the [shared skill layout](./docs/conventions.md#skill-layout). The Lookout owns its copy of the engineering skills in `.agents/skills/engineering/`: a change to them may start in any module, and the same change follows in every other module's copy ([ADR 0007](./docs/adr/0007-module-documentation-is-self-contained.md)). The Lookout has not adopted `newspaper-code-structure` yet, so its copy does not have it.
 
 `grill-me` and `grill-with-docs` are shortcuts for the owner: `grill-me` calls `grilling`, and `grill-with-docs` calls `grilling` with `domain-modeling`. Agents cannot invoke them.
 
@@ -136,7 +146,7 @@ Each fact has one home. Other documents link to the home instead of copying it. 
 | Document | Purpose and audience | Home of |
 | --- | --- | --- |
 | [README.md](./README.md) | Getting started with the Lookout, for a new user | What the Lookout does, its setup, and how to run its commands |
-| [docs/conventions.md](./docs/conventions.md) | Shared conventions that every Nautilus module relies on, copied unchanged from the Bridge | The skill layout and the command-line contract |
+| [docs/conventions.md](./docs/conventions.md) | Shared conventions that every Nautilus module relies on, in the Lookout's own copy | The skill layout and the command-line contract |
 | [docs/structure.md](./docs/structure.md) | The Lookout's design, for contributors | The layout, the commands with their options and output, the Lookout's own error codes, and the commands to run |
 | [docs/readiness.md](./docs/readiness.md) | The readiness checks, for contributors | The checks, the statuses, and how repositories are read |
 | [docs/adr/README.md](./docs/adr/README.md) | Architecture decisions, for contributors | When to write an ADR and the list of records |
