@@ -77,7 +77,7 @@ async function withSuggest(
   const directory = await mkdtemp(join(tmpdir(), "lookout-suggest-test-"));
   try {
     const charts = join(directory, "charts");
-    await writeFakeCharts(charts, catalogs, "3.0.0", details);
+    await writeFakeCharts(charts, catalogs, "4.0.0", details);
     const temporaryDirectory = join(directory, "tmp");
     await mkdir(temporaryDirectory);
     const state = join(directory, "state");
@@ -332,20 +332,24 @@ describe("lookout suggest: errors and unreadable repositories", () => {
     const old = { private: [{ type: "repository", id: "alpha", remote: "https://example.test/alpha.git" }] };
     const directory = await mkdtemp(join(tmpdir(), "lookout-suggest-version-"));
     try {
-      const charts = join(directory, "charts");
-      await writeFakeCharts(charts, old, "2.4.0");
-      let stdout = "";
-      const code = await runCli(["suggest", "alpha", "--json"], {
-        info: { module: "lookout", version: "1.2.0" },
-        runner: chartsRunner(),
-        environment: { NAUTILUS_CHARTS: charts },
-        homeDirectory: directory,
-        stateDirectory: join(directory, "state"),
-        stdout: (text) => { stdout += text; },
-        stderr: () => {},
-      });
-      assert.equal(code, 1);
-      assert.equal(JSON.parse(stdout).error.code, "module-version-unsupported");
+      for (const version of ["3.0.0", "5.0.0"]) {
+        const charts = join(directory, `charts-${version}`);
+        await writeFakeCharts(charts, old, version);
+        let stdout = "";
+        const code = await runCli(["suggest", "alpha", "--json"], {
+          info: { module: "lookout", version: "1.2.0" },
+          runner: chartsRunner(),
+          environment: { NAUTILUS_CHARTS: charts },
+          homeDirectory: directory,
+          stateDirectory: join(directory, "state"),
+          stdout: (text) => { stdout += text; },
+          stderr: () => {},
+        });
+        assert.equal(code, 1, version);
+        const error = JSON.parse(stdout).error;
+        assert.equal(error.code, "module-version-unsupported", version);
+        assert.deepEqual(error.details, { module: "charts", version, supported_range: "^4.0" });
+      }
     } finally {
       await rm(directory, { recursive: true, force: true });
     }

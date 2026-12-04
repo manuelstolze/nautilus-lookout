@@ -34,7 +34,7 @@ async function withCharts(
     run: (args: string[], options?: { environment?: Environment; git?: GitRunner; now?: string }) => Promise<Run>,
     charts: string,
   ) => Promise<void>,
-  version = "3.0.0",
+  version = "4.0.0",
 ): Promise<void> {
   const directory = await mkdtemp(join(tmpdir(), "lookout-check-test-"));
   try {
@@ -160,18 +160,20 @@ describe("lookout check", () => {
     });
   });
 
-  test("exits 1 with the reason when Charts reports an unsupported version", async () => {
-    await withCharts(twoRepositories, async (run) => {
-      const text = await run(["check"]);
-      assert.equal(text.code, 1);
-      assert.equal(text.stderr, "Charts version 2.4.0 is not supported. version 2.4.0 is outside supported range ^3.0\n");
-      const json = await run(["check", "--json"]);
-      assert.equal(json.code, 1);
-      assert.deepEqual(JSON.parse(json.stdout).error.details, { module: "charts", version: "2.4.0", supported_range: "^3.0" });
-      assert.equal(JSON.parse(json.stdout).error.code, "module-version-unsupported");
-      assert.equal(existsSync(json.state), false);
-    }, "2.4.0");
-  });
+  for (const version of ["3.0.0", "5.0.0"]) {
+    test(`exits 1 with the reason when Charts reports the unsupported version ${version}`, async () => {
+      await withCharts(twoRepositories, async (run) => {
+        const text = await run(["check"]);
+        assert.equal(text.code, 1);
+        assert.equal(text.stderr, `Charts version ${version} is not supported. version ${version} is outside supported range ^4.0\n`);
+        const json = await run(["check", "--json"]);
+        assert.equal(json.code, 1);
+        assert.deepEqual(JSON.parse(json.stdout).error.details, { module: "charts", version, supported_range: "^4.0" });
+        assert.equal(JSON.parse(json.stdout).error.code, "module-version-unsupported");
+        assert.equal(existsSync(json.state), false);
+      }, version);
+    });
+  }
 
   test("exits 0 when a repository is check failed, with the Git reason", async () => {
     const catalogs: Catalogs = {

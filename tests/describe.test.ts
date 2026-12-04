@@ -150,10 +150,10 @@ describe("describe --json", () => {
     }
   });
 
-  test("--version --json reports 2.0.0, a major increase over 1.3.1", () => {
+  test("--version --json reports 2.0.1, a patch increase over 2.0.0", () => {
     const result = run(["--version", "--json"]);
     assert.equal(result.status, 0, result.stderr);
-    assert.deepEqual(JSON.parse(result.stdout), { module: "lookout", version: "2.0.0" });
+    assert.deepEqual(JSON.parse(result.stdout), { module: "lookout", version: "2.0.1" });
   });
 });
 
