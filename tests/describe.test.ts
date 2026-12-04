@@ -189,10 +189,10 @@ describe("describe --json", () => {
     assert.deepEqual([...catalog].filter((name) => !used.has(name)), [], "events that no code logs");
   });
 
-  test("--version --json reports 2.0.1, a patch increase over 2.0.0", () => {
+  test("--version --json reports 2.1.0, a minor increase over 2.0.1", () => {
     const result = run(["--version", "--json"]);
     assert.equal(result.status, 0, result.stderr);
-    assert.deepEqual(JSON.parse(result.stdout), { module: "lookout", version: "2.0.1" });
+    assert.deepEqual(JSON.parse(result.stdout), { module: "lookout", version: "2.1.0" });
   });
 });
 
