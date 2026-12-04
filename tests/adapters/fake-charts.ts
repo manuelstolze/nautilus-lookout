@@ -12,7 +12,7 @@ export type Catalogs = Record<string, Array<Record<string, unknown>>>;
 export async function writeFakeCharts(
   directory: string,
   catalogs: Catalogs,
-  version = "3.0.0",
+  version = "4.0.0",
   details: Record<string, Record<string, unknown>> = {},
 ): Promise<string> {
   const script = join(directory, "bin", "charts.js");
