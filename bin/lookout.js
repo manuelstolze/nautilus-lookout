@@ -9,6 +9,11 @@ import { fileURLToPath } from "node:url";
 
 const ROOT = resolve(dirname(realpathSync(fileURLToPath(import.meta.url))), "..");
 
+// Both errors this file reports, `unsupported-runtime` and `external`, are in
+// the contract's `external` category, which exits with 4. The error table in
+// src/readiness/errors.ts cannot load before the Node check.
+const EXTERNAL_EXIT_CODE = 4;
+
 /**
  * The lowest Node version that an `engines.node` range of the form `>=X`,
  * `>=X.Y`, or `>=X.Y.Z` allows, as `X.Y.Z`.
@@ -72,7 +77,7 @@ async function run(argv) {
   const fail = (error) => {
     if (argv.includes("--json")) process.stdout.write(`${JSON.stringify({ error }, null, 2)}\n`);
     else process.stderr.write(`${error.message}\n`);
-    return 1;
+    return EXTERNAL_EXIT_CODE;
   };
   try {
     const error = runtimeError(process.versions.node, enginesRange());

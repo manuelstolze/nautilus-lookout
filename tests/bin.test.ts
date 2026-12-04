@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { describe, test } from "node:test";
@@ -53,6 +53,26 @@ describe("Node version check", () => {
     assert.deepEqual(imports, ["node:fs", "node:path", "node:url"]);
     assert.ok(source.indexOf("runtimeError(process.versions.node") < source.indexOf('import("../scripts/lookout.ts")'));
   });
+
+  test("exits 4 with unsupported-runtime when Node is too old, and with external when the Lookout fails to load", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "lookout-bin-runtime-"));
+    try {
+      await mkdir(join(directory, "bin"));
+      await copyFile(BIN, join(directory, "bin", "lookout.js"));
+      const bin = join(directory, "bin", "lookout.js");
+      await writeFile(join(directory, "package.json"), JSON.stringify({ type: "module", engines: { node: ">=9999" } }));
+      const old = spawnSync(process.execPath, [bin, "--version", "--json"], { encoding: "utf8" });
+      assert.equal(old.status, 4, old.stderr);
+      assert.equal(JSON.parse(old.stdout).error.code, "unsupported-runtime");
+      // Without scripts/lookout.ts the import fails, an error outside the Lookout's own handling.
+      await writeFile(join(directory, "package.json"), JSON.stringify({ type: "module", engines: { node: ">=1" } }));
+      const broken = spawnSync(process.execPath, [bin, "--version", "--json"], { encoding: "utf8" });
+      assert.equal(broken.status, 4, broken.stderr);
+      assert.equal(JSON.parse(broken.stdout).error.code, "external");
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
+  });
 });
 
 describe("lookout check through bin/lookout.js", () => {
@@ -81,7 +101,7 @@ describe("lookout check through bin/lookout.js", () => {
         encoding: "utf8",
         env: { ...process.env, NAUTILUS_CHARTS: "", PATH: "", XDG_STATE_HOME: join(directory, "missing-state") },
       });
-      assert.equal(missing.status, 1);
+      assert.equal(missing.status, 4);
       assert.equal(missing.stdout, "");
       assert.equal(missing.stderr, "Charts is not available at charts\n");
     } finally {
