@@ -1,4 +1,6 @@
-import { createLog, type Log, type LogCommand } from "../log/writer.ts";
+import { LOG_EVENTS, type LogEvent } from "../log/events.ts";
+import { isDate, readLogFile, readableRecord } from "../log/reader.ts";
+import { createLog, utcDate, type Log, type LogCommand } from "../log/writer.ts";
 import { ERROR_CODES, ERROR_EXIT_CODE, errorOutput, lookoutError } from "../readiness/errors.ts";
 import type { ErrorCode } from "../readiness/errors.ts";
 import type { ReaderDependencies } from "../readiness/readers.ts";
@@ -23,6 +25,8 @@ export type CommandSpec = {
   arguments?: Record<string, string>;
   output: { type: "object"; fields: Record<string, string> };
   errors: ErrorCode[];
+  /** The events a command writes to the Lookout log, with their severity and attributes. */
+  events?: LogEvent[];
 };
 
 const JSON_OPTION: JsonSchema = { type: "boolean", description: "print JSON instead of text" };
@@ -96,6 +100,28 @@ export const COMMANDS: CommandSpec[] = [
     options: optionsSchema({ json: JSON_OPTION }),
     output: { type: "object", fields: { ...REPORT_FIELDS, report: "null when no report has been saved" } },
     errors: ["usage"],
+  },
+  {
+    name: "log",
+    usage: "[--date <YYYY-MM-DD>] [--json]",
+    summary: "Prints the Lookout log of today, or of a kept earlier UTC day: one line per record; with --json, the stored lines.",
+    options: optionsSchema({
+      date: { type: "string", description: "a UTC day, YYYY-MM-DD, of the last 14 days that has a log file; the default is today" },
+      json: { type: "boolean", description: "print the stored JSON lines unchanged instead of readable lines" },
+    }),
+    output: {
+      type: "object",
+      fields: {
+        text: "one line per record: Timestamp, the repository ID or lookout, the event name without lookout., and the Body",
+        Timestamp: "with --json, per line: when the event happened, UTC, ISO 8601, to the second",
+        SeverityText: "with --json, per line: INFO, WARN, or ERROR, fixed per event name",
+        SeverityNumber: "with --json, per line: 9 for INFO, 13 for WARN, 17 for ERROR",
+        Body: "with --json, per line: the sentence of the event",
+        Attributes: "with --json, per line: event.name, lookout.command (check, suggest, or view), process.pid, repository.id for an event about one repository, and the event's own attributes",
+      },
+    },
+    errors: ["usage"],
+    events: LOG_EVENTS,
   },
   {
     name: "view",
@@ -190,6 +216,54 @@ function runShow(
   const report = readReadiness(directory);
   if (report === undefined) stdout(json ? `${JSON.stringify({ report: null })}\n` : `${NO_REPORT_HINT}\n`);
   else stdout(json ? `${JSON.stringify(report)}\n` : table(report, dependencies.environment.NO_COLOR !== undefined));
+  return 0;
+}
+
+/** `lookout log [--date <YYYY-MM-DD>] [--json]`: prints one day of the Lookout log. It writes nothing. */
+function runLog(
+  args: string[],
+  dependencies: CliDependencies,
+  stdout: (text: string) => void,
+  stderr: (text: string) => void,
+  fail: (code: ErrorCode, message: string) => number,
+): number {
+  if (args.includes("--help") || args.includes("-h")) {
+    stdout("Usage: lookout log [--date <YYYY-MM-DD>] [--json]\n\nPrints the Lookout log of today, or of a kept earlier UTC day, one line per record.\nUse --json to print the stored lines unchanged.\n");
+    return 0;
+  }
+  const usage = "usage: lookout log [--date <YYYY-MM-DD>] [--json]";
+  let date: string | undefined;
+  let json = false;
+  for (let index = 0; index < args.length; index += 1) {
+    const argument = args[index] as string;
+    if (argument === "--json") {
+      if (json) return fail("usage", "--json can only be used once");
+      json = true;
+    } else if (argument === "--date") {
+      const value = args[index + 1];
+      if (date !== undefined) return fail("usage", "--date can only be used once");
+      if (value === undefined || value.startsWith("-")) return fail("usage", "--date needs a day, YYYY-MM-DD");
+      date = value;
+      index += 1;
+    } else {
+      return fail("usage", argument.startsWith("-") ? `unknown option: ${argument}` : usage);
+    }
+  }
+  if (date !== undefined && !isDate(date)) return fail("usage", `not a valid date: ${date}; use YYYY-MM-DD`);
+  const directory = dependencies.stateDirectory ?? defaultStateDirectory(dependencies.environment, dependencies.homeDirectory);
+  const day = date ?? utcDate((dependencies.now ?? (() => new Date()))());
+  const lines = readLogFile(directory, day);
+  if (lines === undefined) return date === undefined ? 0 : fail("usage", `the Lookout log has no file for ${date}`);
+  lines.forEach((line, index) => {
+    if (line.trim() === "") return;
+    const readable = readableRecord(line);
+    if (json) {
+      if (readable === undefined) stderr(`<unreadable line ${index + 1}>\n`);
+      else stdout(`${line}\n`);
+    } else {
+      stdout(`${readable ?? `<unreadable line ${index + 1}>`}\n`);
+    }
+  });
   return 0;
 }
 
@@ -288,6 +362,7 @@ export async function runCli(argv: string[], dependencies: CliDependencies): Pro
     });
   }
   if (command === "show") return runShow(rest, dependencies, stdout, fail);
+  if (command === "log") return runLog(rest, dependencies, stdout, stderr, fail);
   if (command === "view") return runViewCommand(rest, dependencies, stdout, fail, () => logFor("view"));
   if (command === "describe" || command === "--version") {
     if (rest.some((argument) => argument !== "--json")) return fail("usage", `usage: lookout ${command} [--json]`);
