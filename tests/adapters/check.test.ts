@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
-import { mkdtemp, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdtemp, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, test } from "node:test";
@@ -148,7 +148,7 @@ describe("lookout check", () => {
       assert.deepEqual(JSON.parse(json.stdout), {
         error: { code: "external", message: "Charts is not available at charts", details: { module: "charts", path: "charts" } },
       });
-      assert.equal(existsSync(json.state), false);
+      assert.equal(existsSync(join(json.state, "readiness.json")), false);
     });
   });
 
@@ -170,7 +170,7 @@ describe("lookout check", () => {
         assert.equal(json.code, 1);
         assert.deepEqual(JSON.parse(json.stdout).error.details, { module: "charts", version, supported_range: "^4.0" });
         assert.equal(JSON.parse(json.stdout).error.code, "module-version-unsupported");
-        assert.equal(existsSync(json.state), false);
+        assert.equal(existsSync(join(json.state, "readiness.json")), false);
       }, version);
     });
   }
@@ -291,7 +291,7 @@ describe("lookout check <id>", () => {
         assert.equal(JSON.stringify(after.repositories[index]), JSON.stringify(before.repositories[index]));
       }
       assert.deepEqual(after.totals, { fully_ready: 0, ready: 2, not_ready: 1, check_failed: 0, not_checked: 0 });
-      assert.deepEqual(await readdir(full.state), ["readiness.json"]);
+      assert.deepEqual((await readdir(full.state)).filter((name) => !name.endsWith(".jsonl")), ["readiness.json"]);
     });
   });
 
@@ -333,7 +333,7 @@ describe("lookout check <id>", () => {
       const text = await run(["check", "alpha"]);
       assert.equal(text.code, 1);
       assert.equal(text.stderr, "No readiness report yet; run `lookout check` first.\n");
-      assert.equal(existsSync(json.state), false);
+      assert.equal(existsSync(join(json.state, "readiness.json")), false);
     });
   });
 
@@ -391,6 +391,118 @@ describe("lookout check: profiles and earlier reports", () => {
       const one = await run(["check", "alpha", "--json"]);
       assert.equal(one.code, 1);
       assert.equal(JSON.parse(one.stdout).error.code, "no-report");
+    });
+  });
+});
+
+type LogLine = { Timestamp: string; SeverityText: string; SeverityNumber: number; Body: string; Attributes: Record<string, any> };
+
+async function logLines(state: string): Promise<LogLine[]> {
+  const file = join(state, "lookout-2026-11-28.jsonl");
+  if (!existsSync(file)) return [];
+  return (await readFile(file, "utf8")).split("\n").filter(Boolean).map((line) => JSON.parse(line) as LogLine);
+}
+
+describe("lookout check: the log", () => {
+  test("a full check logs each read and one closing record", async () => {
+    const catalogs: Catalogs = {
+      private: [{ type: "repository", id: "alpha", remote: "https://example.test/alpha.git", "default-branch": "main" }, { type: "repository", id: "gone", remote: "/nonexistent/gone.git" }],
+    };
+    await withCharts(catalogs, async (run) => {
+      const git: GitRunner = async (command, args, options) => args[0] === "clone" && args.some((arg) => arg.includes("gone"))
+        ? { code: 128, stdout: "", stderr: "fatal: repository 'https://user:token@example.com/r.git' does not exist\nsecond line\n" }
+        : readyGit(command, args, options);
+      const result = await run(["check", "--json"], { git });
+      assert.equal(result.code, 0, result.stderr);
+      const lines = await logLines(result.state);
+      assert.equal(lines.length, 3);
+      for (const line of lines) {
+        assert.deepEqual(Object.keys(line), ["Timestamp", "SeverityText", "SeverityNumber", "Body", "Attributes"]);
+        assert.match(line.Timestamp, /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/);
+        assert.equal(typeof line.Attributes["event.name"], "string");
+        assert.equal(line.Attributes["lookout.command"], "check");
+        assert.equal(typeof line.Attributes["process.pid"], "number");
+      }
+      const byName = (name: string) => lines.find((line) => line.Attributes["event.name"] === name)!;
+      const checked = byName("lookout.repository.checked");
+      assert.equal(checked.SeverityText, "INFO");
+      assert.equal(checked.Attributes["repository.id"], "alpha");
+      assert.equal(typeof checked.Attributes.duration_ms, "number");
+      assert.equal(checked.Attributes.status, "ready");
+      const failed = byName("lookout.repository.check_failed");
+      assert.equal(failed.SeverityText, "WARN");
+      assert.equal(failed.SeverityNumber, 13);
+      assert.equal(failed.Attributes["repository.id"], "gone");
+      assert.equal(failed.Attributes.reason, "fatal: repository 'https://***@example.com/r.git' does not exist\nsecond line");
+      const done = byName("lookout.check.completed");
+      assert.equal(done.SeverityText, "INFO");
+      assert.equal(done.Attributes["repository.count"], 2);
+      assert.equal(done.Attributes["totals.ready"], 1);
+      assert.equal(done.Attributes["totals.check_failed"], 1);
+      assert.equal(typeof done.Attributes.duration_ms, "number");
+    });
+  });
+
+  test("check <id> logs one read and one closing record", async () => {
+    await withCharts(twoRepositories, async (run) => {
+      assert.equal((await run(["check"])).code, 0);
+      const result = await run(["check", "alpha"]);
+      assert.equal(result.code, 0, result.stderr);
+      const lines = (await logLines(result.state)).slice(3);
+      assert.deepEqual(lines.map((line) => line.Attributes["event.name"]), ["lookout.repository.checked", "lookout.check.completed"]);
+      assert.equal(lines[0]!.Attributes["repository.id"], "alpha");
+      assert.equal(lines[1]!.Attributes["repository.id"], "alpha");
+      assert.equal(lines[1]!.Attributes["lookout.command"], "check");
+    });
+  });
+
+  test("missing Charts prints the same error and logs one check.failed", async () => {
+    await withCharts(undefined, async (run) => {
+      const result = await run(["check", "--json"]);
+      assert.equal(result.code, 1);
+      assert.equal(JSON.parse(result.stdout).error.code, "external");
+      const lines = await logLines(result.state);
+      assert.equal(lines.length, 1);
+      assert.equal(lines[0]!.Attributes["event.name"], "lookout.check.failed");
+      assert.equal(lines[0]!.SeverityText, "ERROR");
+      assert.equal(lines[0]!.Attributes["error.code"], "external");
+      assert.match(lines[0]!.Body, /^Charts is not available at /);
+      assert.equal(typeof lines[0]!.Attributes.duration_ms, "number");
+    });
+  });
+
+  test("a usage error logs nothing", async () => {
+    await withCharts(twoRepositories, async (run) => {
+      const result = await run(["check", "--bogus"]);
+      assert.equal(result.code, 1);
+      assert.equal(existsSync(result.state), false);
+    });
+  });
+
+  test("a read-only state folder or a folder at the log path changes nothing else", async () => {
+    await withCharts(twoRepositories, async (run, charts) => {
+      const plain = await run(["check", "--json"]);
+      const reference = JSON.parse(plain.stdout);
+      await rm(plain.state, { recursive: true });
+
+      await mkdir(join(plain.state, "lookout-2026-11-28.jsonl"), { recursive: true });
+      const blocked = await run(["check", "--json"]);
+      assert.equal(blocked.code, 0);
+      assert.equal(blocked.stderr, "");
+      assert.deepEqual(JSON.parse(blocked.stdout), reference);
+      assert.ok(existsSync(join(blocked.state, "readiness.json")));
+      await rm(blocked.state, { recursive: true });
+
+      // A log file that cannot be appended to is skipped as silently.
+      await mkdir(blocked.state, { recursive: true });
+      const file = join(blocked.state, "lookout-2026-11-28.jsonl");
+      await writeFile(file, "");
+      await chmod(file, 0o444);
+      const readOnly = await run(["check", "--json"], { environment: { NAUTILUS_CHARTS: charts } });
+      assert.equal(readOnly.code, 0);
+      assert.equal(readOnly.stderr, "");
+      assert.deepEqual(JSON.parse(readOnly.stdout), reference);
+      assert.equal(await readFile(file, "utf8"), "");
     });
   });
 });

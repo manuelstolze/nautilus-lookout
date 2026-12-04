@@ -4,7 +4,8 @@
 // hands each new state to Ink, which draws it on the alternate screen. On
 // quit, a signal, or an error it stops its children first, then unmounts
 // Ink, leaves the alternate screen, shows the cursor, and turns raw mode off.
-// The view writes no files; only the check child writes the report.
+// The view writes no files except its records in the Lookout log; only the
+// check child writes the report.
 //
 // Ink and the drawing load only after the terminal check, so a view that
 // cannot start reports it without loading them. Ported from the Bridge
@@ -15,6 +16,7 @@ import { dirname, resolve } from "node:path";
 import { emitKeypressEvents } from "node:readline";
 import { fileURLToPath } from "node:url";
 import type { Instance } from "ink";
+import { noopLog, type Log } from "../log/writer.ts";
 import { readReadiness, type ReadinessReport } from "../readiness/readiness-file.ts";
 import type { Environment, ModuleLocation } from "../readiness/types.ts";
 import { supportedBridge } from "../readiness/versions.ts";
@@ -54,6 +56,8 @@ export type ViewOptions = {
   bridge?: () => Promise<ModuleLocation | undefined>;
   // The fix child's spawn and kill, for tests; the command comes from bridge.
   fix?: Omit<FixControllerOptions, "command" | "prefix">;
+  // The Lookout log for the view's failed children and opened sessions.
+  log?: Log;
   // Called with every state the view draws, for tests.
   onDraw?: (state: ViewState) => void;
 };
@@ -75,7 +79,18 @@ export async function runView(options: ViewOptions): Promise<number> {
   ]);
 
   const readReport = options.readReport ?? (() => readReadiness(options.stateDirectory));
-  const check = createCheckController(options.check ?? { command: process.execPath, prefix: [LOOKOUT_BIN] });
+  const log = options.log ?? noopLog;
+  const check = createCheckController({
+    ...(options.check ?? { command: process.execPath, prefix: [LOOKOUT_BIN] }),
+    onFailure: (failure) => {
+      log.write("lookout.view.check.failed", `The check child failed: ${failure.error ?? failure.stderr.trim().split(/\r?\n/).filter(Boolean).at(-1) ?? "no output"}`, {
+        "process.command_args": failure.args,
+        ...(failure.code === null ? {} : { "exit.code": failure.code }),
+        ...(failure.signal === null ? {} : { signal: failure.signal }),
+        stderr: failure.error === undefined ? failure.stderr : `${failure.stderr}${failure.error}`,
+      });
+    },
+  });
   // The colour depth comes from COLORTERM, TERM, and NO_COLOR (ADR 0004).
   const depth = colorDepth(options.environment);
   if (depth !== "none") setColorDepth(depth);
@@ -231,11 +246,16 @@ export async function runView(options: ViewOptions): Promise<number> {
     // Opens a specify session through the Bridge for one repository. It runs
     // apart from the check child, so neither waits for the other.
     // The notice of an opened session goes after its time, with a redraw.
+    let fixingId = "";
     const onFixResult = (result: FixResult) => {
       if (finished || stopping || result.status === "stopped") return;
       clearTimeout(noticeTimer);
       if (result.status === "failed") viewState = { ...viewState, notice: fixFailedNotice(result.reason) };
       else {
+        log.write("lookout.view.fix.opened", `A specify session for ${fixingId} opened in ${result.space}`, {
+          "repository.id": fixingId,
+          space: result.space,
+        });
         const notice = fixOpenedNotice(result.space, Date.now());
         viewState = { ...viewState, notice };
         noticeTimer = setTimeout(() => {
@@ -247,6 +267,7 @@ export async function runView(options: ViewOptions): Promise<number> {
     };
     const startFix = (id: string) => {
       const completion = fix?.start(id);
+      if (completion) fixingId = id;
       draw();
       if (completion) void completion.then(onFixResult);
     };
@@ -295,7 +316,19 @@ export async function runView(options: ViewOptions): Promise<number> {
       const findBridge = options.bridge ?? (() => supportedBridge(options.environment, homedir(), runCommand));
       void findBridge().then((location) => {
         if (!location || finished || stopping) return;
-        fix = createFixController({ ...options.fix, command: location.command, prefix: location.args });
+        fix = createFixController({
+          ...options.fix,
+          command: location.command,
+          prefix: location.args,
+          onFailure: (failure) => {
+            log.write("lookout.view.fix.failed", `The fix run for ${failure.id} failed`, {
+              "repository.id": failure.id,
+              ...(failure.code === null ? {} : { "exit.code": failure.code }),
+              ...(failure.signal === null ? {} : { signal: failure.signal }),
+              stderr: failure.error === undefined ? failure.stderr : `${failure.stderr}${failure.error}`,
+            });
+          },
+        });
         draw();
       }, () => {
         // An unreadable Bridge leaves the fix key hidden.

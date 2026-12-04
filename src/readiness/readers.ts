@@ -163,8 +163,8 @@ export type RepositoryReadResult =
 /** Looks at a read repository's default branch while it can still be read, before a temporary clone is removed. */
 export type Inspect<T> = (view: RepoView) => Promise<T>;
 
-/** A read result, and what `inspect` returned when the repository was read. */
-export type InspectedRead<T> = { read: RepositoryReadResult; inspected?: T };
+/** A read result, what `inspect` returned when the repository was read, and how long the read took. */
+export type InspectedRead<T> = { read: RepositoryReadResult; inspected?: T; durationMs?: number };
 
 /**
  * Reads one repository's default branch, through a temporary clone or the local default-branch ref,
@@ -172,6 +172,16 @@ export type InspectedRead<T> = { read: RepositoryReadResult; inspected?: T };
  * inspection makes the read `check failed`.
  */
 export async function readRepositoryWith<T>(
+  entry: JsonRecord,
+  dependencies: ReaderDependencies,
+  inspect: Inspect<T>,
+): Promise<InspectedRead<T>> {
+  const started = performance.now();
+  const outcome = await readRepositoryUntimed(entry, dependencies, inspect);
+  return { ...outcome, durationMs: Math.round(performance.now() - started) };
+}
+
+async function readRepositoryUntimed<T>(
   entry: JsonRecord,
   dependencies: ReaderDependencies,
   inspect: Inspect<T>,

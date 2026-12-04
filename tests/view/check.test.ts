@@ -98,3 +98,45 @@ test("stop sends SIGTERM and waits until the check child exits", async () => {
   await stopped;
   assert.deepEqual(controller.state(), { status: "idle" });
 });
+
+test("onFailure gets the whole stderr, the exit code, and the arguments of a failed child", async () => {
+  const child = new FakeChild();
+  const failures: unknown[] = [];
+  const controller = createCheckController({ spawn: () => asChild(child), onFailure: (failure) => failures.push(failure) });
+  const completed = controller.start("alpha");
+  child.stderr.emit("data", "first\nsecond\nCharts is not available\n");
+  child.exit(1);
+  await completed;
+  assert.deepEqual(failures, [{ args: ["check", "alpha", "--json"], code: 1, signal: null, stderr: "first\nsecond\nCharts is not available\n" }]);
+  assert.deepEqual(controller.state(), { status: "error", reason: "Charts is not available" });
+});
+
+test("onFailure is not called for a success or a child stopped on close", async () => {
+  const failures: unknown[] = [];
+  const ok = new FakeChild();
+  const first = createCheckController({ spawn: () => asChild(ok), onFailure: (failure) => failures.push(failure) });
+  const done = first.start();
+  ok.exit(0);
+  await done;
+
+  const stopped = new FakeChild();
+  const second = createCheckController({ spawn: () => asChild(stopped), onFailure: (failure) => failures.push(failure) });
+  const running = second.start();
+  const stopping = second.stop();
+  stopped.exit(null, "SIGTERM");
+  await Promise.all([running, stopping]);
+  assert.deepEqual(failures, []);
+});
+
+test("onFailure reports a signal and a child that could not start", async () => {
+  const failures: Array<{ signal: unknown; error?: string }> = [];
+  const child = new FakeChild();
+  const signalled = createCheckController({ spawn: () => asChild(child), onFailure: (failure) => failures.push(failure) });
+  const done = signalled.start();
+  child.exit(null, "SIGKILL");
+  await done;
+  const broken = createCheckController({ spawn: () => { throw new Error("spawn ENOENT"); }, onFailure: (failure) => failures.push(failure) });
+  await broken.start();
+  assert.equal(failures[0]?.signal, "SIGKILL");
+  assert.equal(failures[1]?.error, "spawn ENOENT");
+});

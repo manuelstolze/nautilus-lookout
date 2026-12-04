@@ -168,7 +168,8 @@ describe("RepoView", () => {
         },
         async () => "never",
       );
-      assert.deepEqual(outcome, { read: { kind: "check failed", reason: "fatal: repository not found" } });
+      assert.deepEqual(outcome.read, { kind: "check failed", reason: "fatal: repository not found" });
+      assert.equal(typeof outcome.durationMs, "number");
       assert.equal(clones, 1);
     } finally {
       await rm(directory, { recursive: true, force: true });

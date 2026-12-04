@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { join, resolve } from "node:path";
+import { readdirSync, readFileSync } from "node:fs";
 import { describe, test } from "node:test";
 import { COMMANDS, describeModule } from "../src/adapters/cli.ts";
 import { ERROR_CODES } from "../src/readiness/errors.ts";
@@ -8,7 +9,7 @@ import { ERROR_CODES } from "../src/readiness/errors.ts";
 const PROJECT_ROOT = resolve(import.meta.dirname, "..");
 const SCRIPT = join(PROJECT_ROOT, "scripts", "lookout.ts");
 /** Every command the Lookout accepts. Adding a command means adding it here and to the command table. */
-const DISPATCHED = ["check", "suggest", "show", "view", "describe", "--version"];
+const DISPATCHED = ["check", "suggest", "show", "log", "view", "describe", "--version"];
 
 function run(args: string[]): { status: number | null; stdout: string; stderr: string } {
   return spawnSync(process.execPath, [SCRIPT, ...args], { cwd: PROJECT_ROOT, encoding: "utf8", env: { ...process.env, PATH: "" } });
@@ -35,7 +36,7 @@ type Described = {
 };
 
 describe("describe --json", () => {
-  test("lists check, suggest, show, view, describe, and --version, the same commands as the help text", () => {
+  test("lists check, suggest, show, log, view, describe, and --version, the same commands as the help text", () => {
     const described = run(["describe", "--json"]);
     assert.equal(described.status, 0, described.stderr);
     const description = JSON.parse(described.stdout) as Described;
@@ -55,7 +56,7 @@ describe("describe --json", () => {
 
   test("every listed command runs, and no other command does", () => {
     for (const command of DISPATCHED) {
-      const result = run(["check", "suggest", "show", "view"].includes(command) ? [command, "--help"] : [command, "--json"]);
+      const result = run(["check", "suggest", "show", "log", "view"].includes(command) ? [command, "--help"] : [command, "--json"]);
       assert.equal(result.status, 0, `${command}: ${result.stderr}`);
     }
     const unknown = run(["readiness", "--json"]);
@@ -66,7 +67,7 @@ describe("describe --json", () => {
   test("gives every command options, output fields, and known error codes", () => {
     const description = JSON.parse(run(["describe", "--json"]).stdout) as Described;
     for (const command of description.commands) {
-      assert.deepEqual(Object.keys(command.options.properties), ["json"], `${command.name}: options`);
+      assert.deepEqual(Object.keys(command.options.properties), command.name === "log" ? ["date", "json"] : ["json"], `${command.name}: options`);
       assert.ok(Object.keys(command.output.fields).length > 0, `${command.name}: output fields`);
       assert.ok(command.errors.includes("usage"), `${command.name}: usage error`);
       for (const code of command.errors) assert.ok(code in ERROR_CODES, `${command.name}: ${code}`);
@@ -150,10 +151,48 @@ describe("describe --json", () => {
     }
   });
 
-  test("--version --json reports 2.0.1, a patch increase over 2.0.0", () => {
+  test("lists log with its usage, options, output fields, errors, and an events catalog", () => {
+    const description = JSON.parse(run(["describe", "--json"]).stdout) as Described;
+    const log = description.commands.find(({ name }) => name === "log") as Described["commands"][number] & { events?: Array<Record<string, unknown>> };
+    assert.ok(log, "describe --json lists log");
+    assert.equal(log.usage, "[--date <YYYY-MM-DD>] [--json]");
+    assert.deepEqual(log.errors, ["usage"]);
+    assert.ok(log.events && log.events.length > 0, "log lists events");
+    for (const event of log.events) {
+      assert.deepEqual(Object.keys(event).sort(), ["attributes", "name", "optional_attributes", "severity", "summary"]);
+      assert.match(String(event.name), /^lookout\./);
+      assert.ok(["INFO", "WARN", "ERROR"].includes(String(event.severity)));
+      assert.ok(Array.isArray(event.attributes) && Array.isArray(event.optional_attributes));
+      assert.ok(String(event.summary).length > 0);
+    }
+    for (const command of description.commands.filter(({ name }) => name !== "log")) {
+      assert.equal("events" in command, false, `${command.name}: events`);
+    }
+  });
+
+  test("fails when code logs an event name that events lacks, and every event is logged somewhere", () => {
+    const description = JSON.parse(run(["describe", "--json"]).stdout) as Described;
+    const log = description.commands.find(({ name }) => name === "log") as unknown as { events: Array<{ name: string }> };
+    const catalog = new Set(log.events.map(({ name }) => name));
+    const used = new Set<string>();
+    const walk = (directory: string): void => {
+      for (const entry of readdirSync(directory, { withFileTypes: true })) {
+        const path = join(directory, entry.name);
+        if (entry.isDirectory()) walk(path);
+        else if (entry.name.endsWith(".ts")) {
+          for (const match of readFileSync(path, "utf8").matchAll(/\.write\(\s*"(lookout\.[^"]+)"/g)) used.add(match[1] as string);
+        }
+      }
+    };
+    walk(join(PROJECT_ROOT, "src"));
+    assert.deepEqual([...used].filter((name) => !catalog.has(name)), [], "logged names missing from events");
+    assert.deepEqual([...catalog].filter((name) => !used.has(name)), [], "events that no code logs");
+  });
+
+  test("--version --json reports 2.1.0, a minor increase over 2.0.1", () => {
     const result = run(["--version", "--json"]);
     assert.equal(result.status, 0, result.stderr);
-    assert.deepEqual(JSON.parse(result.stdout), { module: "lookout", version: "2.0.1" });
+    assert.deepEqual(JSON.parse(result.stdout), { module: "lookout", version: "2.1.0" });
   });
 });
 

@@ -431,3 +431,20 @@ test("a blob-less clone fetches the blobs the checks read in one request first, 
     await rm(directory, { recursive: true, force: true });
   }
 });
+
+test("each read carries its duration in milliseconds", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "lookout-readers-duration-"));
+  try {
+    const failing: GitRunner = async () => ({ code: 128, stdout: "", stderr: "fatal: no\n" });
+    const entries = [{ id: "a", remote: "https://example.test/a.git" }, { id: "b" }];
+    const reads = await readRepositories(entries, { git: failing, temporaryDirectory: directory }, () => async () => "x");
+    for (const outcome of reads) {
+      assert.equal(typeof outcome.durationMs, "number");
+      assert.ok((outcome.durationMs ?? -1) >= 0);
+    }
+    const single = await readRepositoryWith(entries[0]!, { git: failing, temporaryDirectory: directory }, async () => "x");
+    assert.equal(typeof single.durationMs, "number");
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});

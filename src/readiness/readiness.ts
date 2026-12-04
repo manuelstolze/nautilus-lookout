@@ -12,6 +12,7 @@ import { locateCharts } from "./modules.ts";
 import { stateDirectory as defaultStateDirectory } from "./state.ts";
 import { checkModuleVersion, MODULE_VERSION_RANGES } from "./versions.ts";
 import type { Environment, JsonRecord, ModuleLocation, Runner } from "./types.ts";
+import { noopLog, type Log } from "../log/writer.ts";
 import { evaluate, unreadChecks, type Evaluation } from "./checks.ts";
 import { CHECK_NAMES, GUIDANCE_LIMITS, profileFor, type Profile } from "./profiles.ts";
 import { readRepositories, readRepositoryWith, type InspectedRead, type Inspect, type ReaderDependencies } from "./readers.ts";
@@ -28,6 +29,7 @@ export type ReadinessDependencies = {
   renderError?: (error: LookoutError, json: boolean) => number;
   now?: () => Date;
   readers?: ReaderDependencies;
+  log?: Log;
 };
 
 function emptyTotals(): ReadinessTotals {
@@ -99,6 +101,34 @@ export function table(report: ReadinessReport, noColor: boolean): string {
   return `${[HEADERS.join(" | "), ...rows, `Totals: ${totals}`].join("\n")}\n`;
 }
 
+/** Logs one repository read: a `check failed` read as a warning with its full reason, any other status as information. */
+export function logRepository(log: Log, row: ReadinessRepository, durationMs: number | undefined): void {
+  const duration = durationMs ?? 0;
+  if (row.status === "check failed") {
+    log.write("lookout.repository.check_failed", `${row.id} could not be read`, {
+      "repository.id": row.id,
+      profile: row.profile,
+      reason: row.reason ?? "",
+      duration_ms: duration,
+    });
+    return;
+  }
+  log.write("lookout.repository.checked", `${row.id} is ${row.status}`, {
+    "repository.id": row.id,
+    status: row.status,
+    profile: row.profile,
+    passed: row.passed,
+    total: row.total,
+    duration_ms: duration,
+    ...(row.reason === undefined ? {} : { reason: row.reason }),
+  });
+}
+
+/** The milliseconds since `started`, a `performance.now()` reading. */
+export function elapsedMs(started: number): number {
+  return Math.round(performance.now() - started);
+}
+
 export type Fail = (code: string, message: string, details?: Record<string, unknown>) => number;
 
 /**
@@ -106,11 +136,21 @@ export type Fail = (code: string, message: string, details?: Record<string, unkn
  * or with `<id>` checks that one repository and replaces only its row in the saved report.
  */
 export async function runReadiness(args: string[], dependencies: ReadinessDependencies): Promise<number> {
+  const started = performance.now();
+  const log = dependencies.log ?? noopLog;
   const stdout = dependencies.stdout ?? ((text: string) => void process.stdout.write(text));
   const stderr = dependencies.stderr ?? ((text: string) => void process.stderr.write(text));
   const json = args.includes("--json");
+  const ids = args.filter((argument) => !argument.startsWith("-"));
   const fail: Fail = (code, message, details = {}) => {
     const error = lookoutError(code, message, details);
+    if (code !== "usage") {
+      log.write("lookout.check.failed", message, {
+        "error.code": code,
+        duration_ms: elapsedMs(started),
+        ...(ids[0] === undefined ? {} : { "repository.id": ids[0] }),
+      });
+    }
     if (dependencies.renderError) return dependencies.renderError(error, json);
     if (json) stdout(`${JSON.stringify(errorOutput(error))}\n`);
     else stderr(`${message}\n`);
@@ -124,7 +164,6 @@ export async function runReadiness(args: string[], dependencies: ReadinessDepend
     argument.startsWith("-") && !READINESS_OPTIONS.includes(argument as typeof READINESS_OPTIONS[number]));
   if (unknown) return fail("usage", `unknown option: ${unknown}`);
   if (args.filter((argument) => argument === "--json").length > 1) return fail("usage", "--json can only be used once");
-  const ids = args.filter((argument) => !argument.startsWith("-"));
   if (ids.length > 1) return fail("usage", "usage: lookout check [<id>] [--json]");
 
   const directory = dependencies.stateDirectory ?? defaultStateDirectory(dependencies.environment, dependencies.homeDirectory);
@@ -142,12 +181,22 @@ export async function runReadiness(args: string[], dependencies: ReadinessDepend
       }
       const { row } = await checkRepository({ ...lookup.entry, id }, dependencies);
       writeReadiness(directory, replaceRow(saved, row));
+      log.write("lookout.check.completed", `Re-checked ${id}`, {
+        "repository.id": id,
+        "repository.count": 1,
+        duration_ms: elapsedMs(started),
+      });
       stdout(json ? `${JSON.stringify(row)}\n` : rowTable(row, dependencies.environment.NO_COLOR !== undefined));
       return 0;
     }
     const { checkedAt, repositories } = await checkEntries(listCharts(dependencies.runner, charts), dependencies);
     const report: ReadinessReport = { checked_at: checkedAt, totals: totalsOf(repositories), repositories };
     writeReadiness(directory, report);
+    log.write("lookout.check.completed", `Checked ${repositories.length} repositories`, {
+      "repository.count": repositories.length,
+      duration_ms: elapsedMs(started),
+      ...Object.fromEntries(Object.entries(report.totals).map(([key, count]) => [`totals.${key}`, count])),
+    });
     stdout(json ? `${JSON.stringify(report)}\n` : table(report, dependencies.environment.NO_COLOR !== undefined));
     return 0;
   } catch (error) {
@@ -222,6 +271,7 @@ export async function checkRepository<T = never>(
   }));
   const checkedAt = (dependencies.now ?? (() => new Date()))().toISOString();
   const row = rowOf(entry, profile, outcome, checkedAt);
+  logRepository(dependencies.log ?? noopLog, row, outcome.durationMs);
   const evaluation = outcome.read.kind === "read" ? outcome.inspected?.evaluation : undefined;
   const inspected = outcome.inspected?.inspected;
   return {
@@ -242,7 +292,9 @@ async function checkEntries(
   const repositories = entries.map((entry, index) => {
     const read = reads[index];
     if (!read) throw new Error(`No repository read result for ${String(entry.id)}`);
-    return rowOf(entry, profiles[index] ?? "code", read, checkedAt);
+    const row = rowOf(entry, profiles[index] ?? "code", read, checkedAt);
+    logRepository(dependencies.log ?? noopLog, row, read.durationMs);
+    return row;
   });
   return { checkedAt, repositories };
 }

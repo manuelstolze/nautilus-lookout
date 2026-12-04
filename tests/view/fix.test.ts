@@ -73,3 +73,32 @@ test("stop sends SIGTERM and waits until the fix child exits", async () => {
   await stopping;
   assert.deepEqual(await completion, { status: "stopped" });
 });
+
+test("onFailure gets the whole stderr and the exit code of a failed run, and nothing for success or stop", async () => {
+  const failures: unknown[] = [];
+  const children: FakeChild[] = [];
+  const fix = createFixController({
+    spawn: () => {
+      const child = new FakeChild();
+      children.push(child);
+      return child as unknown as CheckChild;
+    },
+    onFailure: (failure) => failures.push(failure),
+  });
+  const failed = fix.start("alpha");
+  children[0].stderr.emit("data", "one\ntwo\nthree\n");
+  children[0].exit(2);
+  await failed;
+  assert.deepEqual(failures, [{ id: "alpha", code: 2, signal: null, stderr: "one\ntwo\nthree\n" }]);
+
+  const opened = fix.start("alpha");
+  children[1].stdout.emit("data", '{"space":"s"}');
+  children[1].exit(0);
+  await opened;
+
+  const running = fix.start("beta");
+  const stopping = fix.stop();
+  children[2].exit(null, "SIGTERM");
+  await Promise.all([running, stopping]);
+  assert.equal(failures.length, 1);
+});

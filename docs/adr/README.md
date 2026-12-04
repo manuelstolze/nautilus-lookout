@@ -25,3 +25,4 @@ Each ADR with its status, as its frontmatter holds it:
 - [ADR 0003: The view draws with Ink and React, without JSX](0003-the-view-draws-with-ink-and-react-without-jsx.md) (accepted)
 - [ADR 0004: The view uses its own palette](0004-the-view-uses-its-own-palette.md) (accepted)
 - [ADR 0005: Checks read the repository tree through one view](0005-checks-read-the-repository-tree-through-one-view.md) (accepted)
+- [ADR 0006: The Lookout log follows the OpenTelemetry logs data model](0006-the-lookout-log-follows-the-opentelemetry-logs-data-model.md) (accepted)

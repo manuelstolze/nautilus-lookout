@@ -77,7 +77,7 @@ A failed readiness check with its fix hint and the repository facts that help fi
 _Avoid_: fix, recommendation, skeleton
 
 **Readiness view**:
-The terminal screen of `lookout view`: an overview of the saved readiness report, a list of its repositories, and the selected repository's detail with fix hints. It reads the report every 2 seconds, starts a full check or a re-check as a child, and writes no files itself.
+The terminal screen of `lookout view`: an overview of the saved readiness report, a list of its repositories, and the selected repository's detail with fix hints. It reads the report every 2 seconds, starts a full check or a re-check as a child, and writes no files itself except its records in the Lookout log.
 _Avoid_: dashboard, readiness screen, TUI
 
 **Fix key**:
@@ -93,8 +93,16 @@ What `lookout suggest` reports about a repository to help draft a fix: its guida
 _Avoid_: metadata
 
 **State folder**:
-The Lookout's own folder for its saved report, `nautilus-lookout/` under `$XDG_STATE_HOME` or `~/.local/state`.
+The Lookout's own folder for its saved report and its log, `nautilus-lookout/` under `$XDG_STATE_HOME` or `~/.local/state`.
 _Avoid_: cache, data folder
+
+**Lookout log**:
+The record of the Lookout's own runs on one machine, one structured record per event with an event name and a severity, each about a run or one repository; one file per UTC day in the state folder, the last 14 days kept. `lookout log` prints it.
+_Avoid_: debug log, history, audit log
+
+**Log event name**:
+The stable `lookout.*` name of one kind of event in the Lookout log, by which readers tell events apart, not by their wording. `lookout describe --json` lists them.
+_Avoid_: event code, event type
 
 **Temporary shallow clone**:
 A clone of only a repository's default branch tip, made for one read and removed after it.
