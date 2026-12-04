@@ -9,8 +9,8 @@ Sync Impact Report
   V. drops that a change to docs/conventions.md starts with the Bridge
   and is copied as it is; the Lookout owns its copy, and a change may
   start in any module and follows in every other module (ADR 0007).
-  II. cites ADR 0001 and ADR 0008 instead of the Bridge's ADRs; the
-  rule's meaning is unchanged.
+  II. cites the Lookout's ADR 0001 and ADR 0008 instead of another
+  module's ADRs; the rule's meaning is unchanged.
   IV. says "The Bridge starts changes." instead of naming where changes
   start; the rule's meaning is unchanged.
 - Affected guidance: docs/constitution-history.md, docs/adr/,
