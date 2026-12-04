@@ -1,3 +1,4 @@
+import { createLog, type Log, type LogCommand } from "../log/writer.ts";
 import { ERROR_CODES, ERROR_EXIT_CODE, errorOutput, lookoutError } from "../readiness/errors.ts";
 import type { ErrorCode } from "../readiness/errors.ts";
 import type { ReaderDependencies } from "../readiness/readers.ts";
@@ -228,6 +229,8 @@ export type CliDependencies = {
   now?: () => Date;
   stdout?: (text: string) => void;
   stderr?: (text: string) => void;
+  /** The Lookout log of one command; by default a file in the state folder. */
+  log?: (command: LogCommand) => Log;
 };
 
 /** Runs one `lookout` invocation and returns its exit code. `--json` may stand anywhere. */
@@ -249,8 +252,16 @@ export async function runCli(argv: string[], dependencies: CliDependencies): Pro
     stdout(`${helpText()}\n`);
     return 0;
   }
+  const logFor = (logCommand: LogCommand): Log =>
+    dependencies.log?.(logCommand) ?? createLog({
+      stateDirectory: dependencies.stateDirectory ?? defaultStateDirectory(dependencies.environment, dependencies.homeDirectory),
+      now: dependencies.now ?? (() => new Date()),
+      pid: process.pid,
+      command: logCommand,
+    });
   if (command === "check") {
     return runReadiness(rest, {
+      log: logFor("check"),
       runner: dependencies.runner,
       environment: dependencies.environment,
       homeDirectory: dependencies.homeDirectory,
@@ -263,6 +274,7 @@ export async function runCli(argv: string[], dependencies: CliDependencies): Pro
   }
   if (command === "suggest") {
     return runSuggest(rest, {
+      log: logFor("suggest"),
       runner: dependencies.runner,
       environment: dependencies.environment,
       homeDirectory: dependencies.homeDirectory,

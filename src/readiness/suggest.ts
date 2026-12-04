@@ -4,6 +4,7 @@
 // that help draft the fix. It writes nothing to the repository.
 
 import { ChartCommandError, showChart } from "./charts.ts";
+import { noopLog } from "../log/writer.ts";
 import { ERROR_EXIT_CODE, errorOutput, lookoutError } from "./errors.ts";
 import { chartsFacts, treeFacts, type RepositoryFacts } from "./facts.ts";
 import type { Evaluation } from "./checks.ts";
@@ -12,6 +13,7 @@ import { GUIDANCE_LIMITS } from "./profiles.ts";
 import { readReadiness, writeReadiness, type CheckKind, type ReadinessRepository } from "./readiness-file.ts";
 import {
   checkRepository,
+  elapsedMs,
   READINESS_OPTIONS,
   replaceRow,
   supportedCharts,
@@ -144,11 +146,21 @@ function usage(): string {
 
 /** `lookout suggest <id> [--json]`. */
 export async function runSuggest(args: string[], dependencies: ReadinessDependencies): Promise<number> {
+  const started = performance.now();
+  const log = dependencies.log ?? noopLog;
   const stdout = dependencies.stdout ?? ((text: string) => void process.stdout.write(text));
   const stderr = dependencies.stderr ?? ((text: string) => void process.stderr.write(text));
   const json = args.includes("--json");
   const fail: Fail = (code, message, details = {}) => {
     const error = lookoutError(code, message, details);
+    if (code !== "usage") {
+      const id = args.find((argument) => !argument.startsWith("-"));
+      log.write("lookout.suggest.failed", message, {
+        "error.code": code,
+        duration_ms: elapsedMs(started),
+        ...(id === undefined ? {} : { "repository.id": id }),
+      });
+    }
     if (json) stdout(`${JSON.stringify(errorOutput(error))}\n`);
     else stderr(`${message}\n`);
     return ERROR_EXIT_CODE;
@@ -183,6 +195,11 @@ export async function runSuggest(args: string[], dependencies: ReadinessDependen
       charts: chartsFacts(lookup.entry),
     };
     const output = suggestion(row, facts, saved !== undefined, evaluation);
+    log.write("lookout.suggest.completed", `Suggested fixes for ${id}`, {
+      "repository.id": id,
+      report_updated: saved !== undefined,
+      duration_ms: elapsedMs(started),
+    });
     if (json) {
       stdout(`${JSON.stringify(output)}\n`);
       if (saved === undefined) stderr(`${NO_SAVED_REPORT_NOTE}\n`);

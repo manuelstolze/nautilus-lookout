@@ -270,7 +270,7 @@ describe("lookout suggest: the saved report", () => {
       assert.equal(text.code, 0);
       assert.ok(text.stdout.endsWith(`\n${NO_SAVED_REPORT_NOTE}\n`));
       assert.equal(NO_SAVED_REPORT_NOTE, "No saved report; run `lookout check` to save one.");
-      assert.equal(existsSync(state), false);
+      assert.equal(existsSync(join(state, "readiness.json")), false);
     });
   });
 });
@@ -495,5 +495,38 @@ describe("hint parity", () => {
     const overridden = (name: string) => name === "skills" ? "Write some skills." : viewHint(name);
     assert.deepEqual(hintMismatches(overridden, suggestHint), ["skills"]);
     assert.deepEqual(hintMismatches(viewHint, (name) => name === "readme" ? "Other." : suggestHint(name)), ["readme"]);
+  });
+});
+
+describe("lookout suggest: the log", () => {
+  const read = async (state: string): Promise<Array<{ SeverityText: string; Body: string; Attributes: Record<string, any> }>> =>
+    (await readFile(join(state, "lookout-2026-11-28.jsonl"), "utf8")).split("\n").filter(Boolean).map((line) => JSON.parse(line));
+
+  test("logs one repository record and one closing record", async () => {
+    await withSuggest(async (run, { state }) => {
+      const result = await run(["suggest", "alpha", "--json"]);
+      assert.equal(result.code, 0, result.stderr);
+      const lines = await read(state);
+      assert.deepEqual(lines.map((line) => line.Attributes["event.name"]), ["lookout.repository.checked", "lookout.suggest.completed"]);
+      assert.ok(lines.every((line) => line.Attributes["lookout.command"] === "suggest"));
+      assert.equal(lines[0]!.Attributes["repository.id"], "alpha");
+      assert.equal(typeof lines[0]!.Attributes.duration_ms, "number");
+      assert.equal(lines[1]!.Attributes["repository.id"], "alpha");
+      assert.equal(lines[1]!.Attributes.report_updated, false);
+      assert.equal(typeof lines[1]!.Attributes.duration_ms, "number");
+    });
+  });
+
+  test("an error that ends the command logs suggest.failed; a usage error logs nothing", async () => {
+    await withSuggest(async (run, { state }) => {
+      assert.equal((await run(["suggest", "nope", "--json"])).code, 1);
+      const [line] = await read(state);
+      assert.equal(line!.Attributes["event.name"], "lookout.suggest.failed");
+      assert.equal(line!.SeverityText, "ERROR");
+      assert.equal(line!.Attributes["error.code"], "unknown-repository");
+      assert.equal(line!.Attributes["repository.id"], "nope");
+      assert.equal((await run(["suggest"])).code, 1);
+      assert.equal((await read(state)).length, 1);
+    });
   });
 });
