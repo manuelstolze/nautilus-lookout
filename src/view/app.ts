@@ -17,6 +17,7 @@ import { emitKeypressEvents } from "node:readline";
 import { fileURLToPath } from "node:url";
 import type { Instance } from "ink";
 import { noopLog, type Log } from "../log/writer.ts";
+import { errorExitCode } from "../readiness/errors.ts";
 import { readReadiness, type ReadinessReport } from "../readiness/readiness-file.ts";
 import type { Environment, ModuleLocation } from "../readiness/types.ts";
 import { supportedBridge } from "../readiness/versions.ts";
@@ -61,6 +62,9 @@ export type ViewOptions = {
   // Called with every state the view draws, for tests.
   onDraw?: (state: ViewState) => void;
 };
+
+// An unexpected error ends the view as `external`.
+const UNEXPECTED_EXIT_CODE = errorExitCode("external");
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -161,7 +165,7 @@ export async function runView(options: ViewOptions): Promise<number> {
     // After a drawing error the view draws no more; it stops and reports it.
     const onDrawError = (error: unknown) => {
       drawFailed = true;
-      void requestStop(1, error);
+      void requestStop(UNEXPECTED_EXIT_CODE, error);
     };
 
     // Hands the current state to Ink, which writes only what changed.
@@ -219,7 +223,7 @@ export async function runView(options: ViewOptions): Promise<number> {
       } catch (stopError) {
         if (error === undefined) {
           error = stopError;
-          exitCode = 1;
+          exitCode = UNEXPECTED_EXIT_CODE;
         }
       }
       finish(exitCode, error);
@@ -296,7 +300,7 @@ export async function runView(options: ViewOptions): Promise<number> {
     const onSigint = () => { void requestStop(130); };
     const onSigterm = () => { void requestStop(143); };
     const onSighup = () => { void requestStop(129); };
-    const onUncaught = (error: unknown) => { void requestStop(1, error); };
+    const onUncaught = (error: unknown) => { void requestStop(UNEXPECTED_EXIT_CODE, error); };
 
     try {
       emitKeypressEvents(input);
@@ -334,7 +338,7 @@ export async function runView(options: ViewOptions): Promise<number> {
         // An unreadable Bridge leaves the fix key hidden.
       });
     } catch (error) {
-      void requestStop(1, error);
+      void requestStop(UNEXPECTED_EXIT_CODE, error);
     }
   });
 }

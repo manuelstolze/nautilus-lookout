@@ -472,12 +472,12 @@ describe("the fix key in a terminal", () => {
 });
 
 describe("lookout view without a terminal", () => {
-  test("prints the reason and exits 1, or no-terminal with --json, without loading Ink", () => {
+  test("prints the reason and exits 3, or no-terminal with --json, without loading Ink", () => {
     const text = spawnSync(process.execPath, ["--import", REFUSE_INK, SCRIPT, "view"], { cwd: PROJECT_ROOT, encoding: "utf8", stdio: ["pipe", "pipe", "pipe"] });
-    assert.equal(text.status, 1);
+    assert.equal(text.status, 3);
     assert.equal(text.stderr, "lookout view needs an interactive terminal\n");
     const json = spawnSync(process.execPath, ["--import", REFUSE_INK, SCRIPT, "view", "--json"], { cwd: PROJECT_ROOT, encoding: "utf8" });
-    assert.equal(json.status, 1);
+    assert.equal(json.status, 3);
     assert.deepEqual(JSON.parse(json.stdout), {
       error: { code: "no-terminal", message: "lookout view needs an interactive terminal", details: {} },
     });

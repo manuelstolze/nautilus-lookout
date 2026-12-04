@@ -29,7 +29,7 @@ src/readiness/          the readiness check, which came from the Bridge
   modules.ts            finding `charts` and `bridge` on PATH or through NAUTILUS_CHARTS and NAUTILUS_BRIDGE, and running them with --json
   versions.ts           the supported ranges, Charts ^4.0 and Bridge ^3.1, and the version check
   state.ts              the state folder, nautilus-lookout/, which holds readiness.json and the log files
-  errors.ts             the error codes; every error exits with code 1
+  errors.ts             the error codes, their categories, and the exit code of each category
   json.ts               JSON helpers: reading a JSON object and parsing a module's --json output
   types.ts              the shared types: the environment, command results, the runner, and module locations
 src/view/               `lookout view`, ported from the former Bridge readiness screen
@@ -54,7 +54,7 @@ brand/                  the shared Nautilus brand and the Lookout icon
 
 ## Commands
 
-Every command takes `--json`, which may stand anywhere. Errors go to standard error as text, or to standard output as `{"error": {"code", "message", "details"}}` with `--json`, and exit with code 1. [Errors](#errors) lists the error codes. `lookout describe --json` lists every command, option, output field, and error code.
+Every command takes `--json`, which may stand anywhere. Errors go to standard error as text, or to standard output as `{"error": {"code", "message", "details"}}` with `--json`, and exit with their category's exit code. [Errors](#errors) lists the error codes. `lookout describe --json` lists every command, option, output field, and error code.
 
 ### `lookout check [<id>] [--json]`
 
@@ -77,9 +77,9 @@ A check that does not apply in the row's profile is marked `–`; a repository t
 {"checked_at": "2026-11-28T12:00:00.000Z", "totals": {"fully_ready": 0, "ready": 1, "not_ready": 0, "check_failed": 0, "not_checked": 0}, "repositories": [{"id": "alpha", "status": "ready", "profile": "code", "passed": 8, "total": 11, "checks": [{"name": "readme", "kind": "required", "passed": true}], "guidance_tokens": 2400, "checked_at": "2026-11-28T12:00:00.000Z"}]}
 ```
 
-The `checks` list holds every check that applies in the row's profile, and `total` counts them; the example shortens it. `guidance_tokens` is null when the repository was not read. Every row has its own `checked_at`; a full check gives every row the report's `checked_at`. A report saved by Lookout 1.x counts as no report. `check` saves the report as `readiness.json` in `$XDG_STATE_HOME/nautilus-lookout/`, or in `~/.local/state/nautilus-lookout/` when `XDG_STATE_HOME` is not set, and replaces the previous report. When Charts is missing or its version is outside `^4.0`, `check` prints the reason and exits with code 1. A completed check exits with code 0 for any repository status.
+The `checks` list holds every check that applies in the row's profile, and `total` counts them; the example shortens it. `guidance_tokens` is null when the repository was not read. Every row has its own `checked_at`; a full check gives every row the report's `checked_at`. A report saved by Lookout 1.x counts as no report. `check` saves the report as `readiness.json` in `$XDG_STATE_HOME/nautilus-lookout/`, or in `~/.local/state/nautilus-lookout/` when `XDG_STATE_HOME` is not set, and replaces the previous report. When Charts is missing or its version is outside `^4.0`, `check` prints the reason and exits with code 4. A completed check exits with code 0 for any repository status.
 
-With `<id>`, `check` re-checks only that repository, with the same checks and reading rules. It reads the saved report, replaces that repository's row with a new `checked_at`, recomputes the totals, and saves the report the same way; the other rows and the report's `checked_at`, the time of the last full check, stay as they were. A repository that Charts lists but the report lacks is added at the end. It prints the heading and that row as text, or with `--json` only the row object. When Charts lists no repository with the ID, it exits with code 1 and `unknown-repository`. When no report is saved yet, or the saved report has an earlier form, it exits with code 1 and `no-report`, with the hint ``No readiness report yet; run `lookout check` first.``, and writes no report file.
+With `<id>`, `check` re-checks only that repository, with the same checks and reading rules. It reads the saved report, replaces that repository's row with a new `checked_at`, recomputes the totals, and saves the report the same way; the other rows and the report's `checked_at`, the time of the last full check, stay as they were. A repository that Charts lists but the report lacks is added at the end. It prints the heading and that row as text, or with `--json` only the row object. When Charts lists no repository with the ID, it exits with code 2 and `unknown-repository`. When no report is saved yet, or the saved report has an earlier form, it exits with code 2 and `no-report`, with the hint ``No readiness report yet; run `lookout check` first.``, and writes no report file.
 
 ### `lookout suggest <id> [--json]`
 
@@ -127,7 +127,7 @@ The facts are:
 - `tokens`: the startup guidance tokens split into `root`, `imports`, `nested`, and `skills`, with their `total` and the profile's `budget` and `ceiling` ([startup guidance](readiness.md#startup-guidance)).
 - `charts`: `description`, `system`, `tags`, and `depends-on` from `charts show <id> --json`; a missing field is `null`.
 
-When Charts lists no repository with the ID, `suggest` exits with code 1 and `unknown-repository`. When the repository cannot be read, it prints the `check failed` or `not checked` status with its reason, and no failed checks or facts. It still updates the row and exits with code 0. When Charts is missing or its version is outside `^4.0`, it fails as `check` does.
+When Charts lists no repository with the ID, `suggest` exits with code 2 and `unknown-repository`. When the repository cannot be read, it prints the `check failed` or `not checked` status with its reason, and no failed checks or facts. It still updates the row and exits with code 0. When Charts is missing or its version is outside `^4.0`, it fails as `check` does.
 
 ### `lookout show [--json]`
 
@@ -135,7 +135,7 @@ Prints the saved report without checking, in the same text or JSON form as `chec
 
 ### `lookout view [--json]`
 
-Shows the saved report in the terminal. It needs an interactive terminal on standard input and output; without one, it prints `lookout view needs an interactive terminal`, or the `no-terminal` error with `--json`, and exits with code 1. It loads Ink only after that check.
+Shows the saved report in the terminal. It needs an interactive terminal on standard input and output; without one, it prints `lookout view needs an interactive terminal`, or the `no-terminal` error with `--json`, and exits with code 3. It loads Ink only after that check.
 
 The first row is the title, `Lookout · agent readiness`, and the last row is the status bar. From 100 columns, the screen shows the overview across the full width, and below it the repository list on the left and the selected repository's detail on the right. The left column is a third of the width and at least 44 columns. Below 100 columns, it shows the overview and the list, and `Enter` opens the selected repository's detail as a full screen.
 
@@ -223,17 +223,17 @@ Prints `lookout <version>`, or `{"module": "lookout", "version": "<version>"}` w
 
 ## Errors
 
-Every error exits with code 1. With `--json`, the error goes to standard output as `{"error": {"code", "message", "details"}}`; without it, the message goes to standard error.
+Errors follow the [command-line contract](./conventions.md#errors-and-exit-codes), which sets the error object and the categories with their exit codes. With `--json`, the error goes to standard output as `{"error": {"code", "message", "details"}}`; without it, the message goes to standard error. Each code's category sets its exit code; before 2.2.0, every error exited with code 1. Callers branch on the code, not on the exit code.
 
-| Code | Exit code | When |
-| --- | --- | --- |
-| `usage` | 1 | The command, an argument, or an option is invalid, such as an unknown command or option, a missing `<id>`, or `--json` given twice. |
-| `external` | 1 | Charts is missing, or Charts, Git, or the state folder failed, such as an unreadable saved report. An error code from Charts that the Lookout does not know also becomes `external`. |
-| `module-version-unsupported` | 1 | The version of Charts is outside `^4.0`; `check` and `suggest` stop before they read a repository. |
-| `unsupported-runtime` | 1 | Node is older than the version that `package.json` requires, 26 or later; `bin/lookout.js` checks it before it loads the TypeScript files. |
-| `unknown-repository` | 1 | Charts lists no repository with the ID given to `check <id>` or `suggest <id>`. |
-| `no-report` | 1 | `check <id>` finds no saved report, or one of an earlier form; run `lookout check` first. |
-| `no-terminal` | 1 | `lookout view` has no interactive terminal on standard input and output. |
+| Code | Category | Exit code | When |
+| --- | --- | --- | --- |
+| `usage` | `usage` | 1 | The command, an argument, or an option is invalid, such as an unknown command or option, a missing `<id>`, or `--json` given twice. |
+| `external` | `external` | 4 | Charts is missing, or Charts, Git, or the state folder failed, such as an unreadable saved report. An error code from Charts that the Lookout does not know also becomes `external`, and so does an unexpected error, such as one that ends `lookout view`. |
+| `module-version-unsupported` | `external` | 4 | The version of Charts is outside `^4.0`; `check` and `suggest` stop before they read a repository. |
+| `unsupported-runtime` | `external` | 4 | Node is older than the version that `package.json` requires, 26 or later; `bin/lookout.js` checks it before it loads the TypeScript files. |
+| `unknown-repository` | `not-found` | 2 | Charts lists no repository with the ID given to `check <id>` or `suggest <id>`. |
+| `no-report` | `not-found` | 2 | `check <id>` finds no saved report, or one of an earlier form; run `lookout check` first. |
+| `no-terminal` | `refused` | 3 | `lookout view` has no interactive terminal on standard input and output. |
 
 ## Environment
 
