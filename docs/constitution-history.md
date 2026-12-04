@@ -5,6 +5,14 @@ This file holds the earlier Sync Impact Reports of [CONSTITUTION.md](../CONSTITU
 Each open follow-up ends with `(open)`, or with `(closed: <change or document>)` naming what closed it. A report with no follow-up has no marker. A later change that resolves an open follow-up marks it closed.
 
 ```text
+1.1.1 (2026-12-03)
+- Version: 1.1.0 → 1.1.1
+- Changed rules (NLK-0006, approved by the change owner on 2026-12-02):
+  II. cites Bridge ADR 0002 as a link; the rule's meaning is unchanged.
+  Governance. names the module owner, instead of the repository owner, as the approver of rule changes; the same person approves.
+- Affected guidance: `GLOSSARY.md`.
+- Open follow-up: none.
+
 1.1.0 (2026-12-02)
 - Version: 1.0.0 → 1.1.0
 - Changed rules (NLK-0005, approved by the change owner on 2026-11-27):
