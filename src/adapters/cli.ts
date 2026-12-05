@@ -6,6 +6,7 @@ import type { ErrorCategory, ErrorCode } from "../readiness/errors.ts";
 import type { ReaderDependencies } from "../readiness/readers.ts";
 import { readReadiness } from "../readiness/readiness-file.ts";
 import { runReadiness, table } from "../readiness/readiness.ts";
+import type { ReadinessDependencies } from "../readiness/readiness.ts";
 import { stateDirectory as defaultStateDirectory } from "../readiness/state.ts";
 import { runSuggest } from "../readiness/suggest.ts";
 import type { Environment, Runner } from "../readiness/types.ts";
@@ -310,6 +311,18 @@ export type CliDependencies = {
   log?: (command: LogCommand) => Log;
 };
 
+// Passes on only the optional dependencies that are set, since
+// exactOptionalPropertyTypes refuses a property set to undefined.
+function optionalReadinessDependencies(
+  dependencies: CliDependencies,
+): Pick<ReadinessDependencies, "stateDirectory" | "readers" | "now"> {
+  return {
+    ...(dependencies.stateDirectory === undefined ? {} : { stateDirectory: dependencies.stateDirectory }),
+    ...(dependencies.readers === undefined ? {} : { readers: dependencies.readers }),
+    ...(dependencies.now === undefined ? {} : { now: dependencies.now }),
+  };
+}
+
 /** Runs one `lookout` invocation and returns its exit code. `--json` may stand anywhere. */
 export async function runCli(argv: string[], dependencies: CliDependencies): Promise<number> {
   const stdout = dependencies.stdout ?? ((text: string) => void process.stdout.write(text));
@@ -342,9 +355,7 @@ export async function runCli(argv: string[], dependencies: CliDependencies): Pro
       runner: dependencies.runner,
       environment: dependencies.environment,
       homeDirectory: dependencies.homeDirectory,
-      stateDirectory: dependencies.stateDirectory,
-      readers: dependencies.readers,
-      now: dependencies.now,
+      ...optionalReadinessDependencies(dependencies),
       stdout,
       stderr,
     });
@@ -355,9 +366,7 @@ export async function runCli(argv: string[], dependencies: CliDependencies): Pro
       runner: dependencies.runner,
       environment: dependencies.environment,
       homeDirectory: dependencies.homeDirectory,
-      stateDirectory: dependencies.stateDirectory,
-      readers: dependencies.readers,
-      now: dependencies.now,
+      ...optionalReadinessDependencies(dependencies),
       stdout,
       stderr,
     });

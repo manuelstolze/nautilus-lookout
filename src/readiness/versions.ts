@@ -65,10 +65,10 @@ export async function checkModuleVersion(
     return { supported: false, reason: `version could not be read; supported range is ${range}` };
   }
   const version = result.code === 0 ? moduleVersion(result.stdout, module) : undefined;
-  if (supportsVersion(version, range)) return { supported: true, version };
+  if (version !== undefined && supportsVersion(version, range)) return { supported: true, version };
   return {
     supported: false,
-    version,
+    ...(version === undefined ? {} : { version }),
     reason: version
       ? `version ${version} is outside supported range ${range}`
       : `version could not be read; supported range is ${range}`,
