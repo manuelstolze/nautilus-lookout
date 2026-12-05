@@ -9,6 +9,8 @@ nautilus-lookout checks the agent readiness of the repositories in Charts. Read 
 - Update documentation when a change affects how the module is used.
 - Check changes with commands or examples suited to the files changed.
 - Do not commit credentials, secrets, personal settings, or machine-specific paths.
+- Changes to TypeScript code follow the [newspaper code structure convention](./.agents/skills/engineering/newspaper-code-structure/SKILL.md).
+- Tests and process calls follow the [testing boundaries convention](./.agents/skills/engineering/testing-boundaries/SKILL.md).
 
 ## Shared conventions
 
@@ -135,7 +137,9 @@ The Lookout writes nothing to the repositories it checks ([rule I](./CONSTITUTIO
 
 ## Skills
 
-Skills follow the [shared skill layout](./docs/conventions.md#skill-layout). The Lookout owns its copy of the engineering skills in `.agents/skills/engineering/`: a change to them may start in any module, and the same change follows in every other module's copy ([ADR 0007](./docs/adr/0007-module-documentation-is-self-contained.md)). The Lookout has not adopted `newspaper-code-structure` yet, so its copy does not have it.
+Skills follow the [shared skill layout](./docs/conventions.md#skill-layout). The Lookout owns its copy of the engineering skills in `.agents/skills/engineering/`: a change to them may start in any module, and the same change follows in every other module's copy ([ADR 0007](./docs/adr/0007-module-documentation-is-self-contained.md)).
+
+`newspaper-code-structure` and `testing-boundaries` hold the code conventions that every change to TypeScript code and tests follows; `testing-boundaries` leaves the boundary files to each module's `CONTRIBUTING.md`, which for the Lookout is [Scope and change discipline](#scope-and-change-discipline).
 
 `grill-me` and `grill-with-docs` are shortcuts for the owner: `grill-me` calls `grilling`, and `grill-with-docs` calls `grilling` with `domain-modeling`. Agents cannot invoke them.
 
