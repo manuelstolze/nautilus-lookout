@@ -4,7 +4,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { applicableChecks, CHECK_MATRIX } from "../../src/readiness/profiles.ts";
-import { parseReadiness, readReadiness, readinessPath, writeReadiness, type ReadinessReport } from "../../src/readiness/readiness-file.ts";
+import {
+  parseReadiness,
+  readReadiness,
+  readinessPath,
+  writeReadiness,
+  type ReadinessReport,
+} from "../../src/readiness/readiness-file.ts";
 
 function report(checked_at: string): ReadinessReport {
   const checks = applicableChecks("config").map((name) => ({
@@ -34,8 +40,14 @@ function report(checked_at: string): ReadinessReport {
 
 /** A report as Lookout 1.x saved it: six checks, partly_ready in the totals, no profile or tokens. */
 function oneX(checked_at: string): unknown {
-  const checks = ["README.md", "CONTRIBUTING.md", "AGENTS.md or CLAUDE.md", "GLOSSARY.md or GLOSSARY-MAP.md", "docs/adr/ contains a file", "CONSTITUTION.md"]
-    .map((name, index) => ({ name, kind: index < 3 ? "required" : "recommended", passed: index < 3 }));
+  const checks = [
+    "README.md",
+    "CONTRIBUTING.md",
+    "AGENTS.md or CLAUDE.md",
+    "GLOSSARY.md or GLOSSARY-MAP.md",
+    "docs/adr/ contains a file",
+    "CONSTITUTION.md",
+  ].map((name, index) => ({ name, kind: index < 3 ? "required" : "recommended", passed: index < 3 }));
   return {
     checked_at,
     totals: { ready: 1, partly_ready: 0, not_ready: 0, check_failed: 0, not_checked: 0 },
@@ -87,7 +99,13 @@ test("readiness replaces the saved report through a temporary file", async () =>
     assert.equal(saved?.repositories[0]?.checks.length, 8);
     assert.equal(saved?.repositories[0]?.checks.filter((check) => check.kind === "required").length, 3);
     assert.equal(saved?.repositories[1]?.guidance_tokens, null);
-    assert.deepEqual(Object.keys(saved?.totals ?? {}), ["fully_ready", "ready", "not_ready", "check_failed", "not_checked"]);
+    assert.deepEqual(Object.keys(saved?.totals ?? {}), [
+      "fully_ready",
+      "ready",
+      "not_ready",
+      "check_failed",
+      "not_checked",
+    ]);
     assert.deepEqual(await readdir(directory), ["readiness.json"]);
   } finally {
     await rm(directory, { recursive: true, force: true });

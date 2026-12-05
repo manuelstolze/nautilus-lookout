@@ -91,23 +91,30 @@ export async function runView(options: ViewOptions): Promise<number> {
     spawn: startProcess,
     ...(options.check ?? { command: process.execPath, prefix: [LOOKOUT_BIN] }),
     onFailure: (failure) => {
-      log.write("lookout.view.check.failed", `The check child failed: ${failure.error ?? failure.stderr.trim().split(/\r?\n/).filter(Boolean).at(-1) ?? "no output"}`, {
-        "process.command_args": failure.args,
-        ...(failure.code === null ? {} : { "exit.code": failure.code }),
-        ...(failure.signal === null ? {} : { signal: failure.signal }),
-        stderr: failure.error === undefined ? failure.stderr : `${failure.stderr}${failure.error}`,
-      });
+      log.write(
+        "lookout.view.check.failed",
+        `The check child failed: ${failure.error ?? failure.stderr.trim().split(/\r?\n/).filter(Boolean).at(-1) ?? "no output"}`,
+        {
+          "process.command_args": failure.args,
+          ...(failure.code === null ? {} : { "exit.code": failure.code }),
+          ...(failure.signal === null ? {} : { signal: failure.signal }),
+          stderr: failure.error === undefined ? failure.stderr : `${failure.stderr}${failure.error}`,
+        },
+      );
     },
   });
   // The colour depth comes from COLORTERM, TERM, and NO_COLOR (ADR 0004).
   const depth = colorDepth(options.environment);
   if (depth !== "none") setColorDepth(depth);
-  let viewState = applyRefresh(initialState({
-    report: undefined,
-    width: output.columns || 80,
-    height: output.rows || 24,
-    color: depth !== "none",
-  }), readReport());
+  let viewState = applyRefresh(
+    initialState({
+      report: undefined,
+      width: output.columns || 80,
+      height: output.rows || 24,
+      color: depth !== "none",
+    }),
+    readReport(),
+  );
 
   return new Promise<number>((resolveResult) => {
     let restored = false;
@@ -266,10 +273,13 @@ export async function runView(options: ViewOptions): Promise<number> {
         });
         const notice = fixOpenedNotice(result.space, Date.now());
         viewState = { ...viewState, notice };
-        noticeTimer = setTimeout(() => {
-          if (viewState.notice === notice) viewState = { ...viewState, notice: undefined };
-          draw();
-        }, Math.max(0, (notice.until ?? 0) - Date.now()));
+        noticeTimer = setTimeout(
+          () => {
+            if (viewState.notice === notice) viewState = { ...viewState, notice: undefined };
+            draw();
+          },
+          Math.max(0, (notice.until ?? 0) - Date.now()),
+        );
       }
       draw();
     };
@@ -301,10 +311,18 @@ export async function runView(options: ViewOptions): Promise<number> {
       viewState = { ...viewState, width: output.columns || 80, height: output.rows || 24 };
       draw();
     };
-    const onSigint = () => { void requestStop(130); };
-    const onSigterm = () => { void requestStop(143); };
-    const onSighup = () => { void requestStop(129); };
-    const onUncaught = (error: unknown) => { void requestStop(UNEXPECTED_EXIT_CODE, error); };
+    const onSigint = () => {
+      void requestStop(130);
+    };
+    const onSigterm = () => {
+      void requestStop(143);
+    };
+    const onSighup = () => {
+      void requestStop(129);
+    };
+    const onUncaught = (error: unknown) => {
+      void requestStop(UNEXPECTED_EXIT_CODE, error);
+    };
 
     try {
       emitKeypressEvents(input);
@@ -322,26 +340,29 @@ export async function runView(options: ViewOptions): Promise<number> {
       // The Bridge is looked up once, after the first draw, so the view
       // never waits for it.
       const findBridge = options.bridge ?? (() => supportedBridge(options.environment, homedir(), runCommand));
-      void findBridge().then((location) => {
-        if (!location || finished || stopping) return;
-        fix = createFixController({
-          spawn: startProcess,
-          ...options.fix,
-          command: location.command,
-          prefix: location.args,
-          onFailure: (failure) => {
-            log.write("lookout.view.fix.failed", `The fix run for ${failure.id} failed`, {
-              "repository.id": failure.id,
-              ...(failure.code === null ? {} : { "exit.code": failure.code }),
-              ...(failure.signal === null ? {} : { signal: failure.signal }),
-              stderr: failure.error === undefined ? failure.stderr : `${failure.stderr}${failure.error}`,
-            });
-          },
-        });
-        draw();
-      }, () => {
-        // An unreadable Bridge leaves the fix key hidden.
-      });
+      void findBridge().then(
+        (location) => {
+          if (!location || finished || stopping) return;
+          fix = createFixController({
+            spawn: startProcess,
+            ...options.fix,
+            command: location.command,
+            prefix: location.args,
+            onFailure: (failure) => {
+              log.write("lookout.view.fix.failed", `The fix run for ${failure.id} failed`, {
+                "repository.id": failure.id,
+                ...(failure.code === null ? {} : { "exit.code": failure.code }),
+                ...(failure.signal === null ? {} : { signal: failure.signal }),
+                stderr: failure.error === undefined ? failure.stderr : `${failure.stderr}${failure.error}`,
+              });
+            },
+          });
+          draw();
+        },
+        () => {
+          // An unreadable Bridge leaves the fix key hidden.
+        },
+      );
     } catch (error) {
       void requestStop(UNEXPECTED_EXIT_CODE, error);
     }

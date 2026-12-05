@@ -15,11 +15,13 @@ test("starts one lookout check child and ignores another start until it exits", 
   assert.deepEqual(controller.state(), { status: "checking" });
   assert.equal(controller.start(), undefined);
   assert.equal(controller.start("alpha"), undefined, "a re-check does not start while a check runs");
-  assert.deepEqual(processes.calls, [{
-    command: "lookout",
-    args: ["check", "--json"],
-    options: { stdio: ["ignore", "pipe", "pipe"] },
-  }]);
+  assert.deepEqual(processes.calls, [
+    {
+      command: "lookout",
+      args: ["check", "--json"],
+      options: { stdio: ["ignore", "pipe", "pipe"] },
+    },
+  ]);
 
   processes.children[0]!.exit(0);
   await completed;
@@ -40,7 +42,9 @@ test("a re-check runs lookout check <id> --json, after the command's own prefix"
   const completed = controller.start("nautilus-lookout");
   child.exit(0);
   await completed;
-  assert.deepEqual(calls, [{ command: "/usr/bin/node", args: ["/opt/lookout/bin/lookout.js", "check", "nautilus-lookout", "--json"] }]);
+  assert.deepEqual(calls, [
+    { command: "/usr/bin/node", args: ["/opt/lookout/bin/lookout.js", "check", "nautilus-lookout", "--json"] },
+  ]);
 });
 
 test("shows the last stderr line after a failed check", async () => {
@@ -60,10 +64,16 @@ test("shows the message of a --json error when stderr is empty, or the exit code
   const json = new FakeChild();
   const controller = createCheckController({ spawn: () => json });
   const completed = controller.start("gone");
-  json.stdout.emit("data", '{"error":{"code":"unknown-repository","message":"Charts does not list a repository with the ID gone","details":{}}}\n');
+  json.stdout.emit(
+    "data",
+    '{"error":{"code":"unknown-repository","message":"Charts does not list a repository with the ID gone","details":{}}}\n',
+  );
   json.exit(1);
   await completed;
-  assert.deepEqual(controller.state(), { status: "error", reason: "Charts does not list a repository with the ID gone" });
+  assert.deepEqual(controller.state(), {
+    status: "error",
+    reason: "Charts does not list a repository with the ID gone",
+  });
 
   const silent = new FakeChild();
   const other = createCheckController({ spawn: () => silent });
@@ -97,7 +107,9 @@ test("onFailure gets the whole stderr, the exit code, and the arguments of a fai
   child.stderr.emit("data", "first\nsecond\nCharts is not available\n");
   child.exit(1);
   await completed;
-  assert.deepEqual(failures, [{ args: ["check", "alpha", "--json"], code: 1, signal: null, stderr: "first\nsecond\nCharts is not available\n" }]);
+  assert.deepEqual(failures, [
+    { args: ["check", "alpha", "--json"], code: 1, signal: null, stderr: "first\nsecond\nCharts is not available\n" },
+  ]);
   assert.deepEqual(controller.state(), { status: "error", reason: "Charts is not available" });
 });
 
@@ -125,7 +137,12 @@ test("onFailure reports a signal and a child that could not start", async () => 
   const done = signalled.start();
   child.exit(null, "SIGKILL");
   await done;
-  const broken = createCheckController({ spawn: () => { throw new Error("spawn ENOENT"); }, onFailure: (failure) => failures.push(failure) });
+  const broken = createCheckController({
+    spawn: () => {
+      throw new Error("spawn ENOENT");
+    },
+    onFailure: (failure) => failures.push(failure),
+  });
   await broken.start();
   assert.equal(failures[0]?.signal, "SIGKILL");
   assert.equal(failures[1]?.error, "spawn ENOENT");

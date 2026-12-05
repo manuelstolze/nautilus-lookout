@@ -22,7 +22,10 @@ processContract("the real process port", () => ({
   start: startProcess,
   printing: (stdout, stderr, code) => [
     process.execPath,
-    ["-e", `process.stdout.write(${JSON.stringify(stdout)}); process.stderr.write(${JSON.stringify(stderr)}); process.exitCode = ${code};`],
+    [
+      "-e",
+      `process.stdout.write(${JSON.stringify(stdout)}); process.stderr.write(${JSON.stringify(stderr)}); process.exitCode = ${code};`,
+    ],
   ],
   waiting: () => [process.execPath, ["-e", "setInterval(() => {}, 1000);"]],
   missing: () => ["lookout-contract-missing-command", []],

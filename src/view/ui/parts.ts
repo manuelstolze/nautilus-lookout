@@ -35,12 +35,25 @@ function Row({ text }: { text: string }): React.ReactElement {
 function Rows({ lines, width, height }: { lines: string[]; width: number; height: number }): React.ReactElement {
   return h(
     Box,
-    { flexDirection: "column", width: Math.max(0, width), height: Math.max(0, height), flexShrink: 0, overflow: "hidden" },
+    {
+      flexDirection: "column",
+      width: Math.max(0, width),
+      height: Math.max(0, height),
+      flexShrink: 0,
+      overflow: "hidden",
+    },
     ...lines.slice(0, Math.max(0, height)).map((line, index) => h(Row, { key: index, text: line })),
   );
 }
 
-export type SurfaceProps = { lines: string[]; width: number; height: number; tone: Token; color: boolean; padding?: number };
+export type SurfaceProps = {
+  lines: string[];
+  width: number;
+  height: number;
+  tone: Token;
+  color: boolean;
+  padding?: number;
+};
 
 // The lines of a surface: each line after the padding, filled across the
 // width, and filled empty rows below them to the height.
@@ -61,7 +74,19 @@ export function Surface(props: SurfaceProps): React.ReactElement {
   return h(Rows, { lines: surfaceLines(props), width: props.width, height: props.height });
 }
 
-export function Strip({ left, right = "", width, tone, color }: { left: string; right?: string; width: number; tone: Token; color: boolean }): React.ReactElement {
+export function Strip({
+  left,
+  right = "",
+  width,
+  tone,
+  color,
+}: {
+  left: string;
+  right?: string;
+  width: number;
+  tone: Token;
+  color: boolean;
+}): React.ReactElement {
   return h(Rows, { lines: [stripText(left, right, width, tone, color)], width, height: 1 });
 }
 
@@ -69,11 +94,29 @@ export function Pill({ label, tone, color }: { label: string; tone: Tone; color:
   return h(Row, { text: pillText(label, tone, color) });
 }
 
-export function SelectedRow({ text, width, selected, color }: { text: string; width: number; selected: boolean; color: boolean }): React.ReactElement {
+export function SelectedRow({
+  text,
+  width,
+  selected,
+  color,
+}: {
+  text: string;
+  width: number;
+  selected: boolean;
+  color: boolean;
+}): React.ReactElement {
   return h(Row, { text: selectedRowText(text, width, selected, color) });
 }
 
-export function StackedBar({ parts, width, color }: { parts: BarPart[]; width: number; color: boolean }): React.ReactElement {
+export function StackedBar({
+  parts,
+  width,
+  color,
+}: {
+  parts: BarPart[];
+  width: number;
+  color: boolean;
+}): React.ReactElement {
   return h(Row, { text: stackedBarText(parts, width, color) });
 }
 

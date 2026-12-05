@@ -22,7 +22,12 @@ test("package.json pins ink and react to exact versions, and @types/react as a d
 });
 
 test("check, show, describe, and --version run without loading Ink or React", () => {
-  for (const args of [["describe", "--json"], ["--version", "--json"], ["show", "--json"], ["check", "--help"]]) {
+  for (const args of [
+    ["describe", "--json"],
+    ["--version", "--json"],
+    ["show", "--json"],
+    ["check", "--help"],
+  ]) {
     const result = spawnSync(process.execPath, ["--import", REFUSE_INK, SCRIPT, ...args], {
       cwd: PROJECT_ROOT,
       encoding: "utf8",
@@ -34,10 +39,14 @@ test("check, show, describe, and --version run without loading Ink or React", ()
 });
 
 test("the hook refuses Ink, so the test above would catch an import", () => {
-  const result = spawnSync(process.execPath, ["--import", REFUSE_INK, "--input-type=module", "-e", "await import('ink')"], {
-    cwd: PROJECT_ROOT,
-    encoding: "utf8",
-  });
+  const result = spawnSync(
+    process.execPath,
+    ["--import", REFUSE_INK, "--input-type=module", "-e", "await import('ink')"],
+    {
+      cwd: PROJECT_ROOT,
+      encoding: "utf8",
+    },
+  );
   assert.notEqual(result.status, 0);
   assert.match(result.stderr, /loaded ink/);
 });

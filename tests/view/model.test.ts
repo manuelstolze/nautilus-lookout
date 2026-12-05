@@ -41,7 +41,13 @@ function shownIds(current: ViewState): string[] {
 
 describe("the readiness model, ported from the Bridge's readiness-screen tests", () => {
   test("the example report has the change owner's totals", () => {
-    assert.deepEqual(exampleReport().totals, { fully_ready: 2, ready: 7, not_ready: 11, check_failed: 0, not_checked: 7 });
+    assert.deepEqual(exampleReport().totals, {
+      fully_ready: 2,
+      ready: 7,
+      not_ready: 11,
+      check_failed: 0,
+      not_checked: 7,
+    });
   });
 
   test("rows put checked repositories first, worst first, then those not checked or failed", () => {
@@ -56,8 +62,14 @@ describe("the readiness model, ported from the Bridge's readiness-screen tests",
     assert.ok(firstFully > rows.map((row) => row.repository.status).lastIndexOf("ready"));
     const checked = rows.filter((row) => row.section === "checked").map((row) => row.repository.id);
     assert.equal(checked.length, 20);
-    assert.deepEqual(rows.filter((row) => row.section === "other").map((row) => row.repository.id), NOT_CHECKED_IDS);
-    assert.deepEqual(rows.slice(20).map((row) => row.section), Array(7).fill("other"));
+    assert.deepEqual(
+      rows.filter((row) => row.section === "other").map((row) => row.repository.id),
+      NOT_CHECKED_IDS,
+    );
+    assert.deepEqual(
+      rows.slice(20).map((row) => row.section),
+      Array(7).fill("other"),
+    );
   });
 
   test("rows order not ready before ready and fully ready, and check failed before not checked", () => {
@@ -77,17 +89,45 @@ describe("the readiness model, ported from the Bridge's readiness-screen tests",
 
   test("pass counts cover the checked repositories with short labels", () => {
     const counts = checkPassCounts(exampleReport());
-    assert.deepEqual(counts.map((count) => count.name), [...CHECK_NAMES]);
-    assert.deepEqual(counts.map((count) => count.label), [
-      "README", "CONTRIBUTING", "AGENTS/CLAUDE", "GLOSSARY", "verify", "ceiling", "links", "ADRs", "skills", "index", "budget",
-    ]);
+    assert.deepEqual(
+      counts.map((count) => count.name),
+      [...CHECK_NAMES],
+    );
+    assert.deepEqual(
+      counts.map((count) => count.label),
+      [
+        "README",
+        "CONTRIBUTING",
+        "AGENTS/CLAUDE",
+        "GLOSSARY",
+        "verify",
+        "ceiling",
+        "links",
+        "ADRs",
+        "skills",
+        "index",
+        "budget",
+      ],
+    );
     const byLabel = Object.fromEntries(counts.map((count) => [count.label, `${count.passed}/${count.total}`]));
     assert.equal(byLabel.README, "20/20");
     assert.equal(byLabel.links, "6/20");
-    assert.deepEqual(counts.map((count) => count.kind), [
-      "required", "required", "required", "required", "required", "required",
-      "recommended", "recommended", "recommended", "recommended", "recommended",
-    ]);
+    assert.deepEqual(
+      counts.map((count) => count.kind),
+      [
+        "required",
+        "required",
+        "required",
+        "required",
+        "required",
+        "required",
+        "recommended",
+        "recommended",
+        "recommended",
+        "recommended",
+        "recommended",
+      ],
+    );
     assert.deepEqual(checkPassCounts(undefined), []);
   });
 
@@ -171,7 +211,13 @@ describe("the text filter", () => {
 
 describe("the selection", () => {
   test("a refresh keeps the selected ID, or selects the first row when it is gone", () => {
-    const current = initialState({ report: exampleReport(), width: 160, height: 40, color: false, selected: "herdr-config" });
+    const current = initialState({
+      report: exampleReport(),
+      width: 160,
+      height: 40,
+      color: false,
+      selected: "herdr-config",
+    });
     const reordered = exampleReport();
     const herdr = reordered.repositories.find((repository) => repository.id === "herdr-config");
     assert.ok(herdr);
@@ -239,7 +285,11 @@ describe("the keys", () => {
       assert.equal(result.state.detail, false, key);
       assert.equal(result.state.selected, "gamma", key);
     }
-    assert.equal(handleKey(state(), "enter", GEOMETRY).state.detail, false, "Enter opens no detail in the split layout");
+    assert.equal(
+      handleKey(state(), "enter", GEOMETRY).state.detail,
+      false,
+      "Enter opens no detail in the split layout",
+    );
   });
 
   test("the detail scrolls within its geometry", () => {
@@ -252,7 +302,8 @@ describe("the keys", () => {
 
   test("l and r change nothing", () => {
     for (const current of [state(), state({ width: 80, height: 24, detail: true })]) {
-      for (const key of ["l", "r", "L", "R"]) assert.deepEqual(handleKey(current, key, GEOMETRY), { state: current }, key);
+      for (const key of ["l", "r", "L", "R"])
+        assert.deepEqual(handleKey(current, key, GEOMETRY), { state: current }, key);
     }
   });
 

@@ -6,7 +6,14 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { ReadinessScreen, geometry, readinessView } from "../../src/view/draw.ts";
-import { fixFailedNotice, fixOpenedNotice, handleKey, initialState, readinessRows, type ViewState } from "../../src/view/model.ts";
+import {
+  fixFailedNotice,
+  fixOpenedNotice,
+  handleKey,
+  initialState,
+  readinessRows,
+  type ViewState,
+} from "../../src/view/model.ts";
 import { h } from "../../src/view/ui/parts.ts";
 import { colorCode, setColorDepth, type Token } from "../../src/view/ui/palette.ts";
 import { exampleReport, NOT_CHECKED_IDS, NOT_CHECKED_REASON, statusReport } from "./readiness-fixture.ts";
@@ -37,7 +44,12 @@ function columns(lines: string[], left: number): { list: string[]; detail: strin
   const body = rows.slice(top + 1, -1);
   return {
     list: body.map((line) => Array.from(line).slice(0, left).join("").trimEnd()),
-    detail: body.map((line) => Array.from(line).slice(left + 1).join("").trimEnd()),
+    detail: body.map((line) =>
+      Array.from(line)
+        .slice(left + 1)
+        .join("")
+        .trimEnd(),
+    ),
   };
 }
 
@@ -71,13 +83,29 @@ describe("the readiness screen, ported from the Bridge", () => {
   test("the overview shows the status counts, the report time, and the per-check counts", () => {
     const checkedAt = new Date(Date.now() - 3 * 3_600_000).toISOString();
     const lines = draw(readinessState({ report: exampleReport(checkedAt) })).map(plain);
-    const overview = lines.slice(1, lines.findIndex((line) => line.includes("Repositories ("))).join("\n");
+    const overview = lines
+      .slice(
+        1,
+        lines.findIndex((line) => line.includes("Repositories (")),
+      )
+      .join("\n");
     assert.match(lines[1], /^ Agent readiness/);
-    const badges = ["[fully ready 2]", "[ready 7]", "[not ready 11]", "[check failed 0]", "[not checked 7]"].map((badge) => overview.indexOf(badge));
-    assert.ok(badges.every((index) => index >= 0), overview);
-    assert.deepEqual(badges, [...badges].sort((left, right) => left - right));
+    const badges = ["[fully ready 2]", "[ready 7]", "[not ready 11]", "[check failed 0]", "[not checked 7]"].map(
+      (badge) => overview.indexOf(badge),
+    );
+    assert.ok(
+      badges.every((index) => index >= 0),
+      overview,
+    );
+    assert.deepEqual(
+      badges,
+      [...badges].sort((left, right) => left - right),
+    );
     assert.match(overview, new RegExp(`checked 3h ago · ${checkedAt.replace(/[.]/g, "\\.")}`));
-    assert.match(overview, /Required: README 20\/20 · CONTRIBUTING 13\/20 · AGENTS\/CLAUDE 12\/20 · GLOSSARY 20\/20 · verify 20\/20 · ceiling 20\/20/);
+    assert.match(
+      overview,
+      /Required: README 20\/20 · CONTRIBUTING 13\/20 · AGENTS\/CLAUDE 12\/20 · GLOSSARY 20\/20 · verify 20\/20 · ceiling 20\/20/,
+    );
     assert.match(overview, /Recommended: links 6\/20 · ADRs 5\/20 · skills 6\/20 · index 20\/20 · budget 20\/20/);
     assert.doesNotMatch(overview, /CONSTITUTION|partly/);
     assert.match(overview, /█+▓+░+/);
@@ -87,20 +115,32 @@ describe("the readiness screen, ported from the Bridge", () => {
     const checking = draw(readinessState({ check: { status: "checking" } })).map(plain);
     assert.match(checking.join("\n"), /Checking agent readiness… showing the last result\./);
     assert.match(checking.at(-1) ?? "", /^checking… · /);
-    const failed = draw(readinessState({ check: { status: "error", reason: "last error line" } })).map(plain).join("\n");
+    const failed = draw(readinessState({ check: { status: "error", reason: "last error line" } }))
+      .map(plain)
+      .join("\n");
     assert.match(failed, /Readiness check failed: last error line/);
     const empty = draw(readinessState({ report: undefined })).map(plain);
     assert.match(empty.join("\n"), /No readiness result is stored\.[\s\S]*Press s to start a check\./);
     const { list, detail } = columns(empty, LEFT_160);
-    assert.ok(list.every((line) => line === ""), list.join("\n"));
-    assert.ok(detail.every((line) => line === ""), detail.join("\n"));
-    const emptyChecking = draw(readinessState({ report: undefined, check: { status: "checking" } })).map(plain).join("\n");
+    assert.ok(
+      list.every((line) => line === ""),
+      list.join("\n"),
+    );
+    assert.ok(
+      detail.every((line) => line === ""),
+      detail.join("\n"),
+    );
+    const emptyChecking = draw(readinessState({ report: undefined, check: { status: "checking" } }))
+      .map(plain)
+      .join("\n");
     assert.match(emptyChecking, /Checking agent readiness…/);
     assert.doesNotMatch(emptyChecking, /Press s/);
   });
 
   test("on a short screen the overview drops its per-check lines first", () => {
-    const lines = draw(readinessState({ height: 16 })).map(plain).join("\n");
+    const lines = draw(readinessState({ height: 16 }))
+      .map(plain)
+      .join("\n");
     assert.match(lines, /\[fully ready 2\] \[ready 7\]/);
     assert.doesNotMatch(lines, /Required:|Recommended:/);
     assert.match(lines, /Repositories \(27\)/);
@@ -118,7 +158,10 @@ describe("the readiness screen, ported from the Bridge", () => {
     const other = list.indexOf(" Not checked or failed");
     assert.ok(other > herdr);
     const notChecked = list.slice(other + 1, other + 8);
-    assert.deepEqual(notChecked, NOT_CHECKED_IDS.map((id) => `  – ${id}`));
+    assert.deepEqual(
+      notChecked,
+      NOT_CHECKED_IDS.map((id) => `  – ${id}`),
+    );
   });
 
   test("a long ID is shortened with an ellipsis, and the list scrolls to the selection", () => {
@@ -142,7 +185,10 @@ describe("the readiness screen, ported from the Bridge", () => {
 
   test("the detail shows a checked repository's counts, checks, and fix hints", () => {
     const lines = draw(readinessState({ selected: "herdr-config" }));
-    assert.match(plain(lines.find((line) => plain(line).includes("Repositories (")) ?? "").slice(LEFT_160), /^ herdr-config +$/);
+    assert.match(
+      plain(lines.find((line) => plain(line).includes("Repositories (")) ?? "").slice(LEFT_160),
+      /^ herdr-config +$/,
+    );
     const { detail } = columns(lines, LEFT_160);
     assert.equal(detail[0], "[ready]");
     assert.equal(detail[1], "Profile code · Guidance 1200/3000 tokens (ceiling 6000)");
@@ -150,8 +196,14 @@ describe("the readiness screen, ported from the Bridge", () => {
     const recommended = detail.indexOf("Recommended");
     assert.ok(detail.indexOf("Required") < recommended);
     const failed = detail.map((line, index) => ({ line, index })).filter(({ line }) => line.startsWith("✗ "));
-    assert.deepEqual(failed.map(({ line }) => line), ["✗ links", "✗ adr", "✗ skills"]);
-    assert.ok(failed.every(({ index }) => index > recommended && detail[index + 1]?.startsWith("    ")), detail.join("\n"));
+    assert.deepEqual(
+      failed.map(({ line }) => line),
+      ["✗ links", "✗ adr", "✗ skills"],
+    );
+    assert.ok(
+      failed.every(({ index }) => index > recommended && detail[index + 1]?.startsWith("    ")),
+      detail.join("\n"),
+    );
     const required = detail.indexOf("Required");
     assert.deepEqual(detail.slice(required + 1, required + 4), ["✓ readme", "✓ contributing", "✓ guidance"]);
     assert.ok(!detail.some((line) => line.startsWith("Not in profile")), "a code row applies every check");
@@ -225,23 +277,28 @@ describe("the readiness screen, ported from the Bridge", () => {
   });
 
   test("the status bar lists f only when a supported bridge was found", () => {
-    const bars = (fixAvailable: boolean) => [
-      readinessState({ fixAvailable }),
-      readinessState({ fixAvailable, width: 80, height: 24 }),
-      readinessState({ fixAvailable, width: 80, height: 24, detail: true }),
-    ].map((current) => plain(draw(current).at(-1) ?? ""));
+    const bars = (fixAvailable: boolean) =>
+      [
+        readinessState({ fixAvailable }),
+        readinessState({ fixAvailable, width: 80, height: 24 }),
+        readinessState({ fixAvailable, width: 80, height: 24, detail: true }),
+      ].map((current) => plain(draw(current).at(-1) ?? ""));
     for (const bar of bars(false)) assert.doesNotMatch(bar, /\bf fix\b/, bar);
     for (const bar of bars(true)) assert.match(bar, /s check · c re-check · f fix/, bar);
   });
 
   test("the status bar shows a running fix run, an opened session for 5 seconds, and a failure", () => {
     const now = Date.parse("2026-11-28T12:00:00.000Z");
-    const bar = (overrides: Partial<ViewState>, at = now) => plain(readinessView(readinessState({ fixAvailable: true, ...overrides }), new Date(at)).help);
+    const bar = (overrides: Partial<ViewState>, at = now) =>
+      plain(readinessView(readinessState({ fixAvailable: true, ...overrides }), new Date(at)).help);
     assert.match(bar({ fixRunning: true }), /^opening specify session… · ↑↓ j\/k/);
     const opened = { notice: fixOpenedNotice("nautilus-nautilus-charts", now) };
     assert.match(bar(opened, now + 4_999), /^specify session opened in nautilus-nautilus-charts +$/);
     assert.match(bar(opened, now + 5_000), /^↑↓ j\/k/);
-    assert.match(bar({ notice: fixFailedNotice("Charts lists no local path") }), /^bridge specify failed: Charts lists no local path +$/);
+    assert.match(
+      bar({ notice: fixFailedNotice("Charts lists no local path") }),
+      /^bridge specify failed: Charts lists no local path +$/,
+    );
   });
 });
 
@@ -270,19 +327,35 @@ describe("colour and NO_COLOR, ported from the Bridge", () => {
       const fg = (token: Token) => colorCode(token, "fg", 24);
       const split = draw(readinessState({ color: true, selected: "herdr-config" }));
       const line = (text: string) => split.find((candidate) => plain(candidate).includes(text)) ?? "";
-      assert.ok(stylesAt(line(" fully ready 2 "), " fully ready 2 ")?.has(bg("success")), "the fully ready pill is filled in success");
+      assert.ok(
+        stylesAt(line(" fully ready 2 "), " fully ready 2 ")?.has(bg("success")),
+        "the fully ready pill is filled in success",
+      );
       assert.ok(stylesAt(line(" ready 7 "), " ready 7 ")?.has(bg("info")), "the ready pill is filled in info");
       assert.ok(stylesAt(line(" not ready 11 "), " not ready 11 ")?.has(bg("danger")));
       assert.ok(stylesAt(line("Agent readiness"), "Agent readiness")?.has(bg("surface1")), "the overview is a surface");
       const bar = split.find((candidate) => /^ █+ *$/.test(plain(candidate))) ?? "";
-      const tones = new Set(styledChars(bar).filter(({ char }) => char === "█").map(({ styles }) => [fg("success"), fg("info"), fg("danger")].find((code) => styles.has(code))));
-      assert.deepEqual([...tones], [fg("success"), fg("info"), fg("danger")], "the bar uses the success, info, and danger tones");
+      const tones = new Set(
+        styledChars(bar)
+          .filter(({ char }) => char === "█")
+          .map(({ styles }) => [fg("success"), fg("info"), fg("danger")].find((code) => styles.has(code))),
+      );
+      assert.deepEqual(
+        [...tones],
+        [fg("success"), fg("info"), fg("danger")],
+        "the bar uses the success, info, and danger tones",
+      );
       const selected = split.find((candidate) => plain(candidate).startsWith("▌ ◐ herdr-config")) ?? "";
       assert.ok(stylesAt(selected, "◐")?.has(fg("info")), "a ready row's icon is info");
       assert.ok(stylesAt(selected, "herdr-config")?.has(bg("surface2")), "the selected row is filled");
       assert.ok(stylesAt(selected, "▌")?.has(fg("accent")));
-      const passed = styledChars(selected).filter(({ char }) => char === "●").slice(1);
-      assert.ok(passed.every(({ styles }) => styles.has(fg("success"))), "passed checks are success");
+      const passed = styledChars(selected)
+        .filter(({ char }) => char === "●")
+        .slice(1);
+      assert.ok(
+        passed.every(({ styles }) => styles.has(fg("success"))),
+        "passed checks are success",
+      );
       const failed = line("✗ links");
       assert.ok(stylesAt(failed, "✗")?.has(fg("danger")), "failed checks are danger");
       assert.ok(stylesAt(line("✓ readme"), "✓")?.has(fg("success")));
@@ -315,13 +388,20 @@ describe("colour and NO_COLOR, ported from the Bridge", () => {
     assert.match(split.join("\n"), /█+▓+░+/);
     assert.match(split.join("\n"), /\[ready\]/);
     assert.match(notChecked.join("\n"), /\[not checked\]/);
-    assert.match(detail.join("\n"), /\[ready\][\s\S]*Profile code · Guidance 1200\/3000 tokens[\s\S]*✓ readme[\s\S]*✗ skills/);
+    assert.match(
+      detail.join("\n"),
+      /\[ready\][\s\S]*Profile code · Guidance 1200\/3000 tokens[\s\S]*✓ readme[\s\S]*✗ skills/,
+    );
   });
 });
 
 describe("the Lookout's title row, status bar, filters, and row age", () => {
   test("the first row is the title, the last the status bar, and there is no tab bar", () => {
-    for (const current of [readinessState(), readinessState({ width: 80, height: 24 }), readinessState({ width: 80, height: 24, detail: true })]) {
+    for (const current of [
+      readinessState(),
+      readinessState({ width: 80, height: 24 }),
+      readinessState({ width: 80, height: 24, detail: true }),
+    ]) {
       const lines = draw(current).map(plain);
       assert.equal(lines[0].trimEnd(), "Lookout · agent readiness");
       assert.match(lines.at(-1) ?? "", /q quit|Esc\/q list/);
@@ -347,10 +427,10 @@ describe("the Lookout's title row, status bar, filters, and row age", () => {
     assert.match(text, /\[fully ready 2\] \[ready 2\] \[✓ not ready 2\] \[check failed 2\] \[not checked 2\]/);
     assert.match(text, /Repositories \(2 of 10\)/);
     const { list } = columns(draw(filtered), LEFT_160);
-    assert.deepEqual(list.filter((line) => /[●◐○⚠–] /.test(line)).map((line) => line.replace(/ +[●○]{6} [●○]{5}$/, "")), [
-      "> ○ gamma",
-      "  ○ outlook-sync",
-    ]);
+    assert.deepEqual(
+      list.filter((line) => /[●◐○⚠–] /.test(line)).map((line) => line.replace(/ +[●○]{6} [●○]{5}$/, "")),
+      ["> ○ gamma", "  ○ outlook-sync"],
+    );
     assert.match(lines.at(-1) ?? "", /Esc clear · q quit +\[status: not ready\]$/);
     const restored = draw(press(filtered, "0")).map(plain).join("\n");
     assert.match(restored, /\[fully ready 2\] \[ready 2\] \[not ready 2\]/);
@@ -373,7 +453,8 @@ describe("the Lookout's title row, status bar, filters, and row age", () => {
     const now = Date.now();
     const rechecked = new Date(now - 5 * 60_000).toISOString();
     report.repositories = report.repositories.map((repository) =>
-      repository.id === "gamma" ? { ...repository, checked_at: rechecked } : repository);
+      repository.id === "gamma" ? { ...repository, checked_at: rechecked } : repository,
+    );
     const gamma = columns(draw(readinessState({ report, selected: "gamma" })), LEFT_160).detail;
     assert.equal(gamma[0], "[not ready]");
     assert.match(gamma[1], new RegExp(`^checked [45]m ago · ${rechecked.replace(/[.]/g, "\\.")}$`));

@@ -27,8 +27,12 @@ function ending(child: ProcessHandle): Promise<Ending> {
   return new Promise((resolve, reject) => {
     let stdout = "";
     let stderr = "";
-    child.stdout?.on("data", (chunk) => { stdout += chunk.toString(); });
-    child.stderr?.on("data", (chunk) => { stderr += chunk.toString(); });
+    child.stdout?.on("data", (chunk) => {
+      stdout += chunk.toString();
+    });
+    child.stderr?.on("data", (chunk) => {
+      stderr += chunk.toString();
+    });
     child.once("error", reject);
     child.once("exit", (code, signal) => resolve({ stdout, stderr, code, signal }));
   });
@@ -38,7 +42,12 @@ export function processContract(name: string, subject: () => ProcessSubject): vo
   test(`${name}: a started process gives its output and exit code`, async () => {
     const { start, printing } = subject();
     const [command, args] = printing("out\n", "err\n", 3);
-    assert.deepEqual(await ending(start(command, args, OPTIONS)), { stdout: "out\n", stderr: "err\n", code: 3, signal: null });
+    assert.deepEqual(await ending(start(command, args, OPTIONS)), {
+      stdout: "out\n",
+      stderr: "err\n",
+      code: 3,
+      signal: null,
+    });
   });
 
   test(`${name}: SIGTERM ends a waiting process with the signal and no code`, async () => {

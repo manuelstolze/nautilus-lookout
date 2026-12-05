@@ -22,7 +22,11 @@ const SPEC: ParserSpec = {
     },
     required: [],
   },
-  positionals: { prefixItems: [{ title: "id", pattern: "^[a-z][a-z0-9-]*$" }, { title: "name" }], minItems: 1, maxItems: 2 },
+  positionals: {
+    prefixItems: [{ title: "id", pattern: "^[a-z][a-z0-9-]*$" }, { title: "name" }],
+    minItems: 1,
+    maxItems: 2,
+  },
 };
 
 function parsed(args: string[], spec: ParserSpec = SPEC) {
@@ -72,7 +76,10 @@ test("prefixItems, minItems, and maxItems: positional counts and names", () => {
   assert.match(failure([]), /missing <id>/);
   assert.deepEqual(parsed(["alpha", "beta"]).positionals, ["alpha", "beta"]);
   assert.match(failure(["alpha", "beta", "gamma"]), /unexpected argument: gamma/);
-  assert.match(failure(["--json", "x"], { options: { properties: { json: { type: "boolean" } } } }), /unexpected argument: x/);
+  assert.match(
+    failure(["--json", "x"], { options: { properties: { json: { type: "boolean" } } } }),
+    /unexpected argument: x/,
+  );
 });
 
 test("--option=value, a value that starts with -, a repeated option, and unknown options are refused", () => {

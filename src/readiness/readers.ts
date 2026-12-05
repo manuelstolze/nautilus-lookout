@@ -39,10 +39,14 @@ export function runGit(command: string, args: string[], options: GitOptions): Pr
       resolve(result);
     };
 
-    child.stdout.on("data", (chunk: Buffer) => { stdout += chunk.toString("utf8"); });
-    child.stderr.on("data", (chunk: Buffer) => { stderr += chunk.toString("utf8"); });
+    child.stdout.on("data", (chunk: Buffer) => {
+      stdout += chunk.toString("utf8");
+    });
+    child.stderr.on("data", (chunk: Buffer) => {
+      stderr += chunk.toString("utf8");
+    });
     child.on("error", (error) => complete({ code: 1, stdout, stderr: `${stderr}${error.message}` }));
-    child.on("close", (code) => complete({ code: timedOut ? 1 : code ?? 1, stdout, stderr }));
+    child.on("close", (code) => complete({ code: timedOut ? 1 : (code ?? 1), stdout, stderr }));
   });
 }
 
@@ -59,10 +63,11 @@ function failureReason(result: CommandResult): string {
 }
 
 function withinDeadline(git: GitRunner, deadline: number): GitRunner {
-  return (command, args, options) => git(command, args, {
-    ...options,
-    timeoutMs: Math.max(1, Math.min(options.timeoutMs, deadline - Date.now())),
-  });
+  return (command, args, options) =>
+    git(command, args, {
+      ...options,
+      timeoutMs: Math.max(1, Math.min(options.timeoutMs, deadline - Date.now())),
+    });
 }
 
 /** One blob or link of a `git ls-tree -r -z` listing, with its mode and object ID. */
@@ -70,19 +75,30 @@ type ListedBlob = TreeEntry & { oid: string };
 
 /** The blob and link entries of `git ls-tree -r -z` output, with their modes; submodules are left out. */
 export function treeEntries(output: string): ListedBlob[] {
-  return output.split("\0").filter(Boolean).flatMap((entry) => {
-    const separator = entry.indexOf("\t");
-    if (separator < 0) return [];
-    const [mode, type, oid] = entry.slice(0, separator).trim().split(/\s+/);
-    return type === "blob" && mode ? [{ path: entry.slice(separator + 1), mode, oid: oid ?? "" }] : [];
-  });
+  return output
+    .split("\0")
+    .filter(Boolean)
+    .flatMap((entry) => {
+      const separator = entry.indexOf("\t");
+      if (separator < 0) return [];
+      const [mode, type, oid] = entry.slice(0, separator).trim().split(/\s+/);
+      return type === "blob" && mode ? [{ path: entry.slice(separator + 1), mode, oid: oid ?? "" }] : [];
+    });
 }
 
 /** The most blobs one prefetch asks for. */
 const PREFETCH_LIMIT = 500;
 const PREFETCH_FILES = new Set([
-  "README.md", "CONTRIBUTING.md", "AGENTS.md", "CLAUDE.md", "GLOSSARY.md", "GLOSSARY-MAP.md",
-  "package.json", "Makefile", "justfile", "Justfile",
+  "README.md",
+  "CONTRIBUTING.md",
+  "AGENTS.md",
+  "CLAUDE.md",
+  "GLOSSARY.md",
+  "GLOSSARY-MAP.md",
+  "package.json",
+  "Makefile",
+  "justfile",
+  "Justfile",
 ]);
 const PREFETCH_SKIPPED = /(^|\/)(node_modules|vendor|dist|build)\//;
 
@@ -102,13 +118,31 @@ function readByChecks(entry: TreeEntry): boolean {
  * lazy fetch per blob. A failed prefetch changes nothing: Git still fetches each blob on demand.
  */
 async function prefetchBlobs(entries: readonly ListedBlob[], options: GitOptions, git: GitRunner): Promise<void> {
-  const oids = [...new Set(entries.filter(readByChecks).map((entry) => entry.oid).filter(Boolean))].slice(0, PREFETCH_LIMIT);
+  const oids = [
+    ...new Set(
+      entries
+        .filter(readByChecks)
+        .map((entry) => entry.oid)
+        .filter(Boolean),
+    ),
+  ].slice(0, PREFETCH_LIMIT);
   if (oids.length === 0) return;
-  await git("git", [
-    "-c", "fetch.negotiationAlgorithm=noop",
-    "fetch", "--quiet", "--no-tags", "--no-write-fetch-head", "--recurse-submodules=no", "--filter=blob:none",
-    "origin", ...oids,
-  ], options);
+  await git(
+    "git",
+    [
+      "-c",
+      "fetch.negotiationAlgorithm=noop",
+      "fetch",
+      "--quiet",
+      "--no-tags",
+      "--no-write-fetch-head",
+      "--recurse-submodules=no",
+      "--filter=blob:none",
+      "origin",
+      ...oids,
+    ],
+    options,
+  );
 }
 
 /**
@@ -157,9 +191,7 @@ function checkFailed(reason: string): RepositoryReadResult {
 }
 
 /** How a repository read went; a read repository is looked at through `Inspect` while it can be read. */
-export type RepositoryReadResult =
-  | { kind: "read" }
-  | { kind: "check failed" | "not checked"; reason: string };
+export type RepositoryReadResult = { kind: "read" } | { kind: "check failed" | "not checked"; reason: string };
 
 /** Looks at a read repository's default branch while it can still be read, before a temporary clone is removed. */
 export type Inspect<T> = (view: RepoView) => Promise<T>;
@@ -199,13 +231,20 @@ async function readRepositoryUntimed<T>(
     try {
       temporaryRoot = await mkdtemp(join(dependencies.temporaryDirectory ?? tmpdir(), "lookout-readiness-"));
       const clonePath = join(temporaryRoot, "repository");
-      const defaultBranch = typeof entry["default-branch"] === "string" && entry["default-branch"].trim()
-        ? entry["default-branch"].trim()
-        : undefined;
+      const defaultBranch =
+        typeof entry["default-branch"] === "string" && entry["default-branch"].trim()
+          ? entry["default-branch"].trim()
+          : undefined;
       const cloneArgs = (filter: boolean): string[] => [
-        "clone", "--depth", "1", ...(filter ? ["--filter=blob:none"] : []), "--no-checkout", "--single-branch",
+        "clone",
+        "--depth",
+        "1",
+        ...(filter ? ["--filter=blob:none"] : []),
+        "--no-checkout",
+        "--single-branch",
         ...(defaultBranch ? ["--branch", defaultBranch] : []),
-        remote, clonePath,
+        remote,
+        clonePath,
       ];
       const firstClone = await boundedGit("git", cloneArgs(true), { timeoutMs: TIMEOUT_MS, env: environment });
       let cloned = firstClone;
@@ -230,7 +269,9 @@ async function readRepositoryUntimed<T>(
           await rm(temporaryRoot, { recursive: true, force: true });
         } catch (error) {
           outcome = {
-            read: checkFailed(`Could not remove temporary clone: ${error instanceof Error ? error.message : String(error)}`),
+            read: checkFailed(
+              `Could not remove temporary clone: ${error instanceof Error ? error.message : String(error)}`,
+            ),
           };
         }
       }
@@ -241,9 +282,10 @@ async function readRepositoryUntimed<T>(
   if (entry.local_path_status !== "ok" || typeof entry.local_path !== "string" || !entry.local_path.trim()) {
     return { read: notChecked("no usable local path in Charts") };
   }
-  const defaultBranch = typeof entry["default-branch"] === "string" && entry["default-branch"].trim()
-    ? entry["default-branch"].trim()
-    : undefined;
+  const defaultBranch =
+    typeof entry["default-branch"] === "string" && entry["default-branch"].trim()
+      ? entry["default-branch"].trim()
+      : undefined;
   if (!defaultBranch) return { read: notChecked("no default branch in Charts") };
 
   try {
@@ -271,14 +313,16 @@ export async function readRepositories<T>(
   const results = new Array<InspectedRead<T>>(entries.length);
   let next = 0;
   const workerCount = Math.min(MAX_CONCURRENT_REPOSITORIES, entries.length);
-  await Promise.all(Array.from({ length: workerCount }, async () => {
-    while (true) {
-      const index = next;
-      next += 1;
-      if (index >= entries.length) return;
-      const entry = entries[index] as JsonRecord;
-      results[index] = await readRepositoryWith(entry, dependencies, inspectFor(entry, index));
-    }
-  }));
+  await Promise.all(
+    Array.from({ length: workerCount }, async () => {
+      while (true) {
+        const index = next;
+        next += 1;
+        if (index >= entries.length) return;
+        const entry = entries[index] as JsonRecord;
+        results[index] = await readRepositoryWith(entry, dependencies, inspectFor(entry, index));
+      }
+    }),
+  );
   return results;
 }

@@ -28,16 +28,19 @@ export function runnerContract(name: string, runner: () => Runner): void {
     }));
 
   test(`${name}: runs in the working folder with the environment given`, () =>
-    withScript("process.stdout.write(JSON.stringify([process.cwd(), process.env.LOOKOUT_CONTRACT]));", (script, directory) => {
-      const result = runner().run(process.execPath, [script], {
-        cwd: directory,
-        env: { ...process.env, LOOKOUT_CONTRACT: "set" },
-      });
-      assert.equal(result.code, 0, result.stderr);
-      const [cwd, value] = JSON.parse(result.stdout) as [string, string];
-      assert.equal(cwd.endsWith(directory.split("/").at(-1)!), true);
-      assert.equal(value, "set");
-    }));
+    withScript(
+      "process.stdout.write(JSON.stringify([process.cwd(), process.env.LOOKOUT_CONTRACT]));",
+      (script, directory) => {
+        const result = runner().run(process.execPath, [script], {
+          cwd: directory,
+          env: { ...process.env, LOOKOUT_CONTRACT: "set" },
+        });
+        assert.equal(result.code, 0, result.stderr);
+        const [cwd, value] = JSON.parse(result.stdout) as [string, string];
+        assert.equal(cwd.endsWith(directory.split("/").at(-1)!), true);
+        assert.equal(value, "set");
+      },
+    ));
 
   test(`${name}: a command past its timeout fails with a non-zero code and a reason`, () =>
     withScript("setTimeout(() => {}, 10_000);", (script) => {

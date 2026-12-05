@@ -11,7 +11,13 @@ export type ReadinessCheck = { name: CheckName; kind: CheckKind; passed: boolean
 export const READINESS_FILE_NAME = "readiness.json";
 
 /** The statuses, in the order the report's totals and the view list them. */
-export const READINESS_STATUSES: readonly ReadinessStatus[] = ["fully ready", "ready", "not ready", "check failed", "not checked"];
+export const READINESS_STATUSES: readonly ReadinessStatus[] = [
+  "fully ready",
+  "ready",
+  "not ready",
+  "check failed",
+  "not checked",
+];
 
 export type ReadinessTotals = {
   fully_ready: number;
@@ -42,7 +48,13 @@ export type ReadinessReport = {
   repositories: ReadinessRepository[];
 };
 
-export const TOTAL_KEYS: readonly (keyof ReadinessTotals)[] = ["fully_ready", "ready", "not_ready", "check_failed", "not_checked"];
+export const TOTAL_KEYS: readonly (keyof ReadinessTotals)[] = [
+  "fully_ready",
+  "ready",
+  "not_ready",
+  "check_failed",
+  "not_checked",
+];
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
@@ -65,8 +77,10 @@ function time(value: unknown): value is string {
 
 /** One saved row of the current form; anything else, such as a 1.x row, is undefined. */
 function parseRepository(value: unknown): ReadinessRepository | undefined {
-  if (!isRecord(value) || typeof value.id !== "string" || !READINESS_STATUSES.includes(value.status as ReadinessStatus)) return undefined;
-  if (!isProfile(value.profile) || !count(value.passed) || !count(value.total) || !Array.isArray(value.checks)) return undefined;
+  if (!isRecord(value) || typeof value.id !== "string" || !READINESS_STATUSES.includes(value.status as ReadinessStatus))
+    return undefined;
+  if (!isProfile(value.profile) || !count(value.passed) || !count(value.total) || !Array.isArray(value.checks))
+    return undefined;
   const checks = value.checks.map(parseCheck);
   if (checks.some((check) => check === undefined) || checks.length !== value.total) return undefined;
   if (value.guidance_tokens !== null && !count(value.guidance_tokens)) return undefined;

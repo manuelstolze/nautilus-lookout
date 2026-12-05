@@ -15,8 +15,13 @@ import type { Environment, JsonRecord, ModuleLocation, Runner } from "./types.ts
 import { noopLog, type Log } from "../log/writer.ts";
 import { evaluate, unreadChecks, type Evaluation } from "./checks.ts";
 import { CHECK_NAMES, GUIDANCE_LIMITS, profileFor, type Profile } from "./profiles.ts";
-import { readRepositories, readRepositoryWith, type InspectedRead, type Inspect, type ReaderDependencies } from "./readers.ts";
-
+import {
+  readRepositories,
+  readRepositoryWith,
+  type InspectedRead,
+  type Inspect,
+  type ReaderDependencies,
+} from "./readers.ts";
 
 export type ReadinessDependencies = {
   runner: Runner;
@@ -64,11 +69,13 @@ const HEADERS = ["Repository ID", "Status", "Profile", "Passed", "Guidance token
 
 /** The guidance tokens next to the profile's budget, such as `2400/3000`, or `–` when the repository was not read. */
 export function tokensText(repository: Pick<ReadinessRepository, "guidance_tokens" | "profile">): string {
-  return repository.guidance_tokens === null ? "–" : `${repository.guidance_tokens}/${GUIDANCE_LIMITS[repository.profile].budget}`;
+  return repository.guidance_tokens === null
+    ? "–"
+    : `${repository.guidance_tokens}/${GUIDANCE_LIMITS[repository.profile].budget}`;
 }
 
 function textRow(repository: ReadinessRepository, noColor: boolean): string {
-  const mark = (passed: boolean): string => noColor ? (passed ? "yes" : "no") : (passed ? "✓" : "✗");
+  const mark = (passed: boolean): string => (noColor ? (passed ? "yes" : "no") : passed ? "✓" : "✗");
   const results = new Map(repository.checks.map((check) => [check.name, check.passed]));
   return [
     repository.id,
@@ -163,7 +170,8 @@ export async function runReadiness(input: ReadinessInput, dependencies: Readines
   const forward = (failure: ForwardedError, message: string): number =>
     report(lookoutError(reportedCode(failure.code), message, failure.details), failure.code);
 
-  const directory = dependencies.stateDirectory ?? defaultStateDirectory(dependencies.environment, dependencies.homeDirectory);
+  const directory =
+    dependencies.stateDirectory ?? defaultStateDirectory(dependencies.environment, dependencies.homeDirectory);
   const saved = id === undefined ? undefined : readReadiness(directory);
   if (id !== undefined && saved === undefined) return fail("no-report", NO_REPORT_MESSAGE);
 
@@ -202,18 +210,26 @@ export async function runReadiness(input: ReadinessInput, dependencies: Readines
 }
 
 /** Charts, once it is found and its version is supported; otherwise the exit code of the failure. */
-export async function supportedCharts(dependencies: ReadinessDependencies, fail: Fail): Promise<ModuleLocation | number> {
+export async function supportedCharts(
+  dependencies: ReadinessDependencies,
+  fail: Fail,
+): Promise<ModuleLocation | number> {
   const charts = locateCharts(dependencies.environment, dependencies.homeDirectory);
   const path = charts.args[0] ?? charts.command;
   if (!charts.available) return fail("external", `Charts is not available at ${path}`, { module: "charts", path });
   const version = await checkModuleVersion(charts, "charts", (command, commandArgs) =>
-    dependencies.runner.run(command, commandArgs));
+    dependencies.runner.run(command, commandArgs),
+  );
   if (!version.supported) {
-    return fail("module-version-unsupported", `Charts version ${version.version ?? "unknown"} is not supported. ${version.reason ?? ""}`.trim(), {
-      module: "charts",
-      version: version.version ?? "unknown",
-      supported_range: MODULE_VERSION_RANGES.charts,
-    });
+    return fail(
+      "module-version-unsupported",
+      `Charts version ${version.version ?? "unknown"} is not supported. ${version.reason ?? ""}`.trim(),
+      {
+        module: "charts",
+        version: version.version ?? "unknown",
+        supported_range: MODULE_VERSION_RANGES.charts,
+      },
+    );
   }
   return charts;
 }
@@ -231,7 +247,17 @@ function rowOf(
     const checks = unreadChecks(profile);
     const reason = outcome.read.kind === "read" ? "Could not read repository" : outcome.read.reason;
     const status = outcome.read.kind === "read" ? "check failed" : outcome.read.kind;
-    return { id, status, profile, passed: 0, total: checks.length, checks, guidance_tokens: null, reason, checked_at: checkedAt };
+    return {
+      id,
+      status,
+      profile,
+      passed: 0,
+      total: checks.length,
+      checks,
+      guidance_tokens: null,
+      reason,
+      checked_at: checkedAt,
+    };
   }
   return {
     id,
@@ -283,7 +309,9 @@ async function checkEntries(
   dependencies: ReadinessDependencies,
 ): Promise<{ checkedAt: string; repositories: ReadinessRepository[] }> {
   const profiles = entries.map((entry) => profileFor(entry.tags));
-  const reads = await readRepositories(entries, dependencies.readers ?? {}, (_entry, index) => evaluateIn(profiles[index] ?? "code"));
+  const reads = await readRepositories(entries, dependencies.readers ?? {}, (_entry, index) =>
+    evaluateIn(profiles[index] ?? "code"),
+  );
   const checkedAt = (dependencies.now ?? (() => new Date()))().toISOString();
   const repositories = entries.map((entry, index) => {
     const read = reads[index];
@@ -302,7 +330,7 @@ async function checkEntries(
 export function replaceRow(report: ReadinessReport, row: ReadinessRepository): ReadinessReport {
   const found = report.repositories.some((repository) => repository.id === row.id);
   const repositories = found
-    ? report.repositories.map((repository) => repository.id === row.id ? row : repository)
+    ? report.repositories.map((repository) => (repository.id === row.id ? row : repository))
     : [...report.repositories, row];
   return { checked_at: report.checked_at, totals: totalsOf(repositories), repositories };
 }

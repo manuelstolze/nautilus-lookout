@@ -27,7 +27,7 @@ function runGit(command: string, args: string[], options: GitOptions) {
   return {
     code: result.status ?? 1,
     stdout: result.stdout ?? "",
-    stderr: result.error ? `${result.stderr ?? ""}${result.error.message}` : result.stderr ?? "",
+    stderr: result.error ? `${result.stderr ?? ""}${result.error.message}` : (result.stderr ?? ""),
   };
 }
 
@@ -51,7 +51,17 @@ async function makeRepository(directory: string): Promise<string> {
   await mkdir(join(repository, "docs", "adr"), { recursive: true });
   await writeFile(join(repository, "docs", "adr", "0001.md"), "Decision\n");
   git(["-C", repository, "add", "."]);
-  git(["-C", repository, "-c", "user.name=Readiness Test", "-c", "user.email=readiness@example.test", "commit", "-m", "initial"]);
+  git([
+    "-C",
+    repository,
+    "-c",
+    "user.name=Readiness Test",
+    "-c",
+    "user.email=readiness@example.test",
+    "commit",
+    "-m",
+    "initial",
+  ]);
   return repository;
 }
 
@@ -93,27 +103,31 @@ test("remote reads use a temporary blob-less clone and leave a local checkout un
     git(["-C", checkout, "add", "CONTRIBUTING.md"]);
     await writeFile(join(checkout, "untracked.txt"), "untracked local file\n");
 
-    const snapshot = async () => JSON.stringify({
-      head: git(["-C", checkout, "rev-parse", "HEAD"]),
-      refs: git(["-C", checkout, "for-each-ref", "--format=%(refname) %(objectname)"]),
-      index: git(["-C", checkout, "ls-files", "--stage"]),
-      status: git(["-C", checkout, "status", "--porcelain=v1", "--untracked-files=all"]),
-      readme: await readFile(join(checkout, "README.md"), "utf8"),
-      contributing: await readFile(join(checkout, "CONTRIBUTING.md"), "utf8"),
-    });
+    const snapshot = async () =>
+      JSON.stringify({
+        head: git(["-C", checkout, "rev-parse", "HEAD"]),
+        refs: git(["-C", checkout, "for-each-ref", "--format=%(refname) %(objectname)"]),
+        index: git(["-C", checkout, "ls-files", "--stage"]),
+        status: git(["-C", checkout, "status", "--porcelain=v1", "--untracked-files=all"]),
+        readme: await readFile(join(checkout, "README.md"), "utf8"),
+        contributing: await readFile(join(checkout, "CONTRIBUTING.md"), "utf8"),
+      });
     const before = await snapshot();
     const calls: Array<{ args: string[]; options: GitOptions }> = [];
     const actualGit: GitRunner = async (command, args, options) => {
       calls.push({ args, options });
       return runGit(command, args, options);
     };
-    const result = await readRepository({
-      id: "demo",
-      remote: bare,
-      "default-branch": "main",
-      local_path: checkout,
-      local_path_status: "ok",
-    }, { git: actualGit, temporaryDirectory: directory });
+    const result = await readRepository(
+      {
+        id: "demo",
+        remote: bare,
+        "default-branch": "main",
+        local_path: checkout,
+        local_path_status: "ok",
+      },
+      { git: actualGit, temporaryDirectory: directory },
+    );
     const after = await snapshot();
 
     const repositoryContents = contents(result);
@@ -124,17 +138,30 @@ test("remote reads use a temporary blob-less clone and leave a local checkout un
     const clone = calls.find(({ args }) => args[0] === "clone");
     assert.ok(clone);
     assert.deepEqual(clone.args.slice(0, 8), [
-      "clone", "--depth", "1", "--filter=blob:none", "--no-checkout", "--single-branch", "--branch", "main",
+      "clone",
+      "--depth",
+      "1",
+      "--filter=blob:none",
+      "--no-checkout",
+      "--single-branch",
+      "--branch",
+      "main",
     ]);
     const clonePath = clone.args.at(-1);
     assert.ok(clonePath);
     assert.equal(existsSync(join(clonePath, ".git")), false);
     assert.equal(existsSync(join(clonePath, "..")), false);
-    assert.deepEqual((await readdir(directory)).filter((name) => name.startsWith("lookout-readiness-")), []);
+    assert.deepEqual(
+      (await readdir(directory)).filter((name) => name.startsWith("lookout-readiness-")),
+      [],
+    );
     assert.equal(clone.options.env.GIT_TERMINAL_PROMPT, "0");
     assert.equal(clone.options.env.GIT_SSH_COMMAND, "ssh -o BatchMode=yes");
     assert.ok(clone.options.timeoutMs <= 60_000 && clone.options.timeoutMs > 0);
-    assert.equal(calls.some(({ args }) => args.includes(checkout)), false);
+    assert.equal(
+      calls.some(({ args }) => args.includes(checkout)),
+      false,
+    );
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
@@ -146,14 +173,25 @@ test("local reads use the Charts default branch without checkout or fetch", asyn
     const repository = await makeRepository(directory);
     git(["-C", repository, "checkout", "-b", "other"]);
     await writeFile(join(repository, "README.md"), "other branch README\n");
-    git(["-C", repository, "-c", "user.name=Readiness Test", "-c", "user.email=readiness@example.test", "commit", "-am", "other branch"]);
+    git([
+      "-C",
+      repository,
+      "-c",
+      "user.name=Readiness Test",
+      "-c",
+      "user.email=readiness@example.test",
+      "commit",
+      "-am",
+      "other branch",
+    ]);
     await writeFile(join(repository, "untracked.txt"), "untracked local file\n");
-    const snapshot = () => JSON.stringify({
-      branch: git(["-C", repository, "symbolic-ref", "HEAD"]),
-      head: git(["-C", repository, "rev-parse", "HEAD"]),
-      refs: git(["-C", repository, "for-each-ref", "--format=%(refname) %(objectname)"]),
-      status: git(["-C", repository, "status", "--porcelain=v1", "--untracked-files=all"]),
-    });
+    const snapshot = () =>
+      JSON.stringify({
+        branch: git(["-C", repository, "symbolic-ref", "HEAD"]),
+        head: git(["-C", repository, "rev-parse", "HEAD"]),
+        refs: git(["-C", repository, "for-each-ref", "--format=%(refname) %(objectname)"]),
+        status: git(["-C", repository, "status", "--porcelain=v1", "--untracked-files=all"]),
+      });
     const before = snapshot();
     const head = git(["-C", repository, "rev-parse", "HEAD"]);
     const calls: string[][] = [];
@@ -162,18 +200,24 @@ test("local reads use the Charts default branch without checkout or fetch", asyn
       return runGit(command, args, options);
     };
 
-    const result = await readRepository({
-      id: "demo",
-      local_path: repository,
-      local_path_status: "ok",
-      "default-branch": "main",
-    }, { git: actualGit });
+    const result = await readRepository(
+      {
+        id: "demo",
+        local_path: repository,
+        local_path_status: "ok",
+        "default-branch": "main",
+      },
+      { git: actualGit },
+    );
 
     assert.equal(contents(result).files.get("README.md"), "main branch README\n");
     assert.equal(git(["-C", repository, "rev-parse", "HEAD"]), head);
     assert.equal(snapshot(), before);
     assert.ok(calls.every((args) => args[0] === "-C" && args[1] === repository));
-    assert.equal(calls.some((args) => args.includes("fetch") || args.includes("checkout")), false);
+    assert.equal(
+      calls.some((args) => args.includes("fetch") || args.includes("checkout")),
+      false,
+    );
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
@@ -190,10 +234,13 @@ test("local entries without a usable path or Charts default branch are not check
     kind: "not checked",
     reason: "no usable local path in Charts",
   });
-  assert.deepEqual(await readRepository({ id: "no-branch", local_path: "/work/demo", local_path_status: "ok" }, { git }), {
-    kind: "not checked",
-    reason: "no default branch in Charts",
-  });
+  assert.deepEqual(
+    await readRepository({ id: "no-branch", local_path: "/work/demo", local_path_status: "ok" }, { git }),
+    {
+      kind: "not checked",
+      reason: "no default branch in Charts",
+    },
+  );
   assert.equal(calls, 0);
 });
 
@@ -205,10 +252,13 @@ test("remote entries without a Charts branch use the remote default branch", asy
       calls.push({ args, options });
       return { code: 0, stdout: "", stderr: "" };
     };
-    const result = await readRepository({ id: "demo", remote: "https://example.test/demo.git" }, {
-      git: fakeGit,
-      temporaryDirectory: directory,
-    });
+    const result = await readRepository(
+      { id: "demo", remote: "https://example.test/demo.git" },
+      {
+        git: fakeGit,
+        temporaryDirectory: directory,
+      },
+    );
 
     assert.equal(result.kind, "read");
     const clone = calls.find(({ args }) => args[0] === "clone");
@@ -232,10 +282,13 @@ test("remote failures report the Git error and disable prompts", async () => {
       }
       throw new Error("Git must not read a failed clone");
     };
-    const result = await readRepository({ id: "demo", remote: "https://example.test/missing.git" }, {
-      git: fakeGit,
-      temporaryDirectory: directory,
-    });
+    const result = await readRepository(
+      { id: "demo", remote: "https://example.test/missing.git" },
+      {
+        git: fakeGit,
+        temporaryDirectory: directory,
+      },
+    );
 
     assert.deepEqual(result, { kind: "check failed", reason: "fatal: deliberate clone failure" });
     assert.equal(cloneOptions?.env.GIT_TERMINAL_PROMPT, "0");
@@ -260,10 +313,14 @@ test("at most four repository reads run at the same time", async () => {
       }
       return { code: 0, stdout: "", stderr: "" };
     };
-    const results = await readRepositories(Array.from({ length: 5 }, (_, index) => ({
-      id: `repo-${index}`,
-      remote: `https://example.test/repo-${index}.git`,
-    })), { git: fakeGit, temporaryDirectory: directory }, () => async (view) => view.list());
+    const results = await readRepositories(
+      Array.from({ length: 5 }, (_, index) => ({
+        id: `repo-${index}`,
+        remote: `https://example.test/repo-${index}.git`,
+      })),
+      { git: fakeGit, temporaryDirectory: directory },
+      () => async (view) => view.list(),
+    );
 
     assert.equal(results.length, 5);
     assert.equal(maximumClones, 4);
@@ -280,11 +337,24 @@ async function makeLinkedRepository(directory: string): Promise<string> {
   await symlink("LOOP-B.md", join(repository, "LOOP-A.md"));
   await symlink("LOOP-A.md", join(repository, "LOOP-B.md"));
   await mkdir(join(repository, ".agents", "skills", "engineering", "review"), { recursive: true });
-  await writeFile(join(repository, ".agents", "skills", "engineering", "review", "SKILL.md"), "---\nname: review\n---\n");
+  await writeFile(
+    join(repository, ".agents", "skills", "engineering", "review", "SKILL.md"),
+    "---\nname: review\n---\n",
+  );
   await mkdir(join(repository, ".claude", "skills"), { recursive: true });
   await symlink("../../.agents/skills/engineering/review", join(repository, ".claude", "skills", "review"));
   git(["-C", repository, "add", "."]);
-  git(["-C", repository, "-c", "user.name=Readiness Test", "-c", "user.email=readiness@example.test", "commit", "-m", "links"]);
+  git([
+    "-C",
+    repository,
+    "-c",
+    "user.name=Readiness Test",
+    "-c",
+    "user.email=readiness@example.test",
+    "commit",
+    "-m",
+    "links",
+  ]);
   return repository;
 }
 
@@ -349,14 +419,15 @@ test("check, check <id>, and suggest leave a local checkout's working tree, inde
     await writeFile(join(repository, "CONTRIBUTING.md"), "staged change\n");
     git(["-C", repository, "add", "CONTRIBUTING.md"]);
     await writeFile(join(repository, "untracked.txt"), "untracked local file\n");
-    const snapshot = async () => JSON.stringify({
-      branch: git(["-C", repository, "symbolic-ref", "HEAD"]),
-      head: git(["-C", repository, "rev-parse", "HEAD"]),
-      refs: git(["-C", repository, "for-each-ref", "--format=%(refname) %(objectname)"]),
-      index: git(["-C", repository, "ls-files", "--stage"]),
-      status: git(["-C", repository, "status", "--porcelain=v1", "--untracked-files=all"]),
-      readme: await readFile(join(repository, "README.md"), "utf8"),
-    });
+    const snapshot = async () =>
+      JSON.stringify({
+        branch: git(["-C", repository, "symbolic-ref", "HEAD"]),
+        head: git(["-C", repository, "rev-parse", "HEAD"]),
+        refs: git(["-C", repository, "for-each-ref", "--format=%(refname) %(objectname)"]),
+        index: git(["-C", repository, "ls-files", "--stage"]),
+        status: git(["-C", repository, "status", "--porcelain=v1", "--untracked-files=all"]),
+        readme: await readFile(join(repository, "README.md"), "utf8"),
+      });
     const before = await snapshot();
 
     const local = { local_path: repository, local_path_status: "ok", "default-branch": "main" };
@@ -371,8 +442,15 @@ test("check, check <id>, and suggest leave a local checkout's working tree, inde
         environment: { NAUTILUS_CHARTS: charts },
         homeDirectory: directory,
         stateDirectory: join(directory, "state"),
-        readers: { git: async (command, gitArgs, options) => { calls.push(gitArgs); return runGit(command, gitArgs, options); } },
-        stdout: (text) => { stdout += text; },
+        readers: {
+          git: async (command, gitArgs, options) => {
+            calls.push(gitArgs);
+            return runGit(command, gitArgs, options);
+          },
+        },
+        stdout: (text) => {
+          stdout += text;
+        },
         stderr: () => {},
       });
       assert.equal(code, 0, stdout);
@@ -385,7 +463,10 @@ test("check, check <id>, and suggest leave a local checkout's working tree, inde
     assert.equal(await snapshot(), before);
     assert.ok(calls.length > 0);
     assert.ok(calls.every((args) => args[0] === "-C" && args[1] === repository));
-    assert.equal(calls.some((args) => args.includes("fetch") || args.includes("checkout")), false);
+    assert.equal(
+      calls.some((args) => args.includes("fetch") || args.includes("checkout")),
+      false,
+    );
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
@@ -401,7 +482,9 @@ test("a blob-less clone fetches the blobs the checks read in one request first, 
       `100644 blob ${"4".repeat(40)}\tservices/a/AGENTS.md`,
       `100644 blob ${"5".repeat(40)}\tsrc/index.ts`,
       `100644 blob ${"6".repeat(40)}\tnode_modules/pkg/AGENTS.md`,
-    ].map((line) => `${line}\0`).join("");
+    ]
+      .map((line) => `${line}\0`)
+      .join("");
     const run = async (refuseFilter: boolean) => {
       const fetches: string[][] = [];
       const fakeGit: GitRunner = async (_command, args) => {
@@ -424,7 +507,10 @@ test("a blob-less clone fetches the blobs the checks read in one request first, 
     };
     const fetches = await run(false);
     assert.equal(fetches.length, 1);
-    assert.deepEqual(fetches[0]?.filter((arg) => /^[0-9]{40}$/.test(arg)), ["1", "2", "3", "4"].map((digit) => digit.repeat(40)));
+    assert.deepEqual(
+      fetches[0]?.filter((arg) => /^[0-9]{40}$/.test(arg)),
+      ["1", "2", "3", "4"].map((digit) => digit.repeat(40)),
+    );
     assert.ok(fetches[0]?.includes("--filter=blob:none") && fetches[0]?.includes("origin"));
     assert.deepEqual(await run(true), []);
   } finally {
@@ -437,12 +523,20 @@ test("each read carries its duration in milliseconds", async () => {
   try {
     const failing: GitRunner = async () => ({ code: 128, stdout: "", stderr: "fatal: no\n" });
     const entries = [{ id: "a", remote: "https://example.test/a.git" }, { id: "b" }];
-    const reads = await readRepositories(entries, { git: failing, temporaryDirectory: directory }, () => async () => "x");
+    const reads = await readRepositories(
+      entries,
+      { git: failing, temporaryDirectory: directory },
+      () => async () => "x",
+    );
     for (const outcome of reads) {
       assert.equal(typeof outcome.durationMs, "number");
       assert.ok((outcome.durationMs ?? -1) >= 0);
     }
-    const single = await readRepositoryWith(entries[0]!, { git: failing, temporaryDirectory: directory }, async () => "x");
+    const single = await readRepositoryWith(
+      entries[0]!,
+      { git: failing, temporaryDirectory: directory },
+      async () => "x",
+    );
     assert.equal(typeof single.durationMs, "number");
   } finally {
     await rm(directory, { recursive: true, force: true });

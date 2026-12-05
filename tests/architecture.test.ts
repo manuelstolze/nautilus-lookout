@@ -10,10 +10,7 @@ import { fileURLToPath } from "node:url";
 
 type SourceFile = { path: string; text: string };
 
-const BOUNDARY_FILES: readonly string[] = [
-  "src/adapters/processes.ts",
-  "src/readiness/readers.ts",
-];
+const BOUNDARY_FILES: readonly string[] = ["src/adapters/processes.ts", "src/readiness/readers.ts"];
 const BOUNDARY_SKILL = ".agents/skills/engineering/testing-boundaries/SKILL.md";
 
 const repositoryRoot = resolve(fileURLToPath(new URL("..", import.meta.url)));

@@ -26,7 +26,10 @@ const TODAY = [
 
 async function withState(
   files: Record<string, string>,
-  body: (run: (args: string[]) => Promise<{ code: number; stdout: string; stderr: string }>, state: string) => Promise<void>,
+  body: (
+    run: (args: string[]) => Promise<{ code: number; stdout: string; stderr: string }>,
+    state: string,
+  ) => Promise<void>,
   createState = true,
 ): Promise<void> {
   const directory = await mkdtemp(join(tmpdir(), "lookout-log-cli-"));
@@ -46,8 +49,12 @@ async function withState(
         homeDirectory: directory,
         stateDirectory: state,
         now: () => new Date(NOW),
-        stdout: (text) => { stdout += text; },
-        stderr: (text) => { stderr += text; },
+        stdout: (text) => {
+          stdout += text;
+        },
+        stderr: (text) => {
+          stderr += text;
+        },
       });
       return { code, stdout, stderr };
     }, state);
@@ -61,11 +68,14 @@ describe("lookout log", () => {
     await withState({ "lookout-2026-12-04.jsonl": `${TODAY.join("\n")}\n` }, async (run) => {
       const result = await run(["log"]);
       assert.equal(result.code, 0, result.stderr);
-      assert.equal(result.stdout, [
-        "2026-12-04T10:00:00Z alpha repository.checked alpha is ready",
-        "2026-12-04T10:00:02Z lookout check.completed Checked 1 repositories",
-        "",
-      ].join("\n"));
+      assert.equal(
+        result.stdout,
+        [
+          "2026-12-04T10:00:00Z alpha repository.checked alpha is ready",
+          "2026-12-04T10:00:02Z lookout check.completed Checked 1 repositories",
+          "",
+        ].join("\n"),
+      );
       assert.equal(result.stderr, "");
     });
   });
@@ -80,12 +90,15 @@ describe("lookout log", () => {
 
   test("--date prints a kept earlier day", async () => {
     const earlier = record("2026-12-01T08:00:00Z", "lookout.check.failed", "Charts is not available");
-    await withState({ "lookout-2026-12-04.jsonl": `${TODAY.join("\n")}\n`, "lookout-2026-12-01.jsonl": `${earlier}\n` }, async (run) => {
-      const result = await run(["log", "--date", "2026-12-01"]);
-      assert.equal(result.code, 0, result.stderr);
-      assert.equal(result.stdout, "2026-12-01T08:00:00Z lookout check.failed Charts is not available\n");
-      assert.equal((await run(["log", "--date", "2026-12-01", "--json"])).stdout, `${earlier}\n`);
-    });
+    await withState(
+      { "lookout-2026-12-04.jsonl": `${TODAY.join("\n")}\n`, "lookout-2026-12-01.jsonl": `${earlier}\n` },
+      async (run) => {
+        const result = await run(["log", "--date", "2026-12-01"]);
+        assert.equal(result.code, 0, result.stderr);
+        assert.equal(result.stdout, "2026-12-01T08:00:00Z lookout check.failed Charts is not available\n");
+        assert.equal((await run(["log", "--date", "2026-12-01", "--json"])).stdout, `${earlier}\n`);
+      },
+    );
   });
 
   test("a bad date, a day without a file, an unknown option, a missing value, and an extra argument are usage errors", async () => {
@@ -118,13 +131,16 @@ describe("lookout log", () => {
     await withState({ "lookout-2026-12-04.jsonl": content }, async (run) => {
       const text = await run(["log"]);
       assert.equal(text.code, 0);
-      assert.equal(text.stdout, [
-        "2026-12-04T10:00:00Z alpha repository.checked alpha is ready",
-        "<unreadable line 2>",
-        "<unreadable line 3>",
-        "2026-12-04T10:00:02Z lookout check.completed Checked 1 repositories",
-        "",
-      ].join("\n"));
+      assert.equal(
+        text.stdout,
+        [
+          "2026-12-04T10:00:00Z alpha repository.checked alpha is ready",
+          "<unreadable line 2>",
+          "<unreadable line 3>",
+          "2026-12-04T10:00:02Z lookout check.completed Checked 1 repositories",
+          "",
+        ].join("\n"),
+      );
       const json = await run(["log", "--json"]);
       assert.equal(json.code, 0);
       assert.equal(json.stdout, `${TODAY[0]}\n${TODAY[1]}\n`);
@@ -133,13 +149,17 @@ describe("lookout log", () => {
   });
 
   test("with no state folder or no file for today it prints nothing, exits 0, and creates nothing", async () => {
-    await withState({}, async (run, state) => {
-      for (const args of [["log"], ["log", "--json"]]) {
-        const result = await run(args);
-        assert.deepEqual(result, { code: 0, stdout: "", stderr: "" });
-      }
-      assert.equal(existsSync(state), false);
-    }, false);
+    await withState(
+      {},
+      async (run, state) => {
+        for (const args of [["log"], ["log", "--json"]]) {
+          const result = await run(args);
+          assert.deepEqual(result, { code: 0, stdout: "", stderr: "" });
+        }
+        assert.equal(existsSync(state), false);
+      },
+      false,
+    );
     await withState({ "readiness.json": "{}" }, async (run, state) => {
       assert.deepEqual(await run(["log"]), { code: 0, stdout: "", stderr: "" });
       assert.deepEqual(await readdir(state), ["readiness.json"]);

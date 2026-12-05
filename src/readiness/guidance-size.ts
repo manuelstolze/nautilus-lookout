@@ -86,11 +86,17 @@ async function rootAndImports(view: RepoView): Promise<{ root: number; imports: 
 
 /** The largest sum of nested AGENTS.md files along one folder chain from the root to a leaf. */
 async function nestedChain(view: RepoView): Promise<number> {
-  const nested = view.list().filter((path) => {
-    const segments = path.split("/");
-    return segments.length > 1 && segments.at(-1) === "AGENTS.md"
-      && !segments.slice(0, -1).some((segment) => SKIPPED_FOLDERS.includes(segment));
-  }).sort((a, b) => a.split("/").length - b.split("/").length || a.localeCompare(b));
+  const nested = view
+    .list()
+    .filter((path) => {
+      const segments = path.split("/");
+      return (
+        segments.length > 1 &&
+        segments.at(-1) === "AGENTS.md" &&
+        !segments.slice(0, -1).some((segment) => SKIPPED_FOLDERS.includes(segment))
+      );
+    })
+    .sort((a, b) => a.split("/").length - b.split("/").length || a.localeCompare(b));
   const chains = new Map<string, number>();
   let largest = 0;
   for (const path of nested) {
@@ -98,7 +104,7 @@ async function nestedChain(view: RepoView): Promise<number> {
     const own = tokens((await load(view, path)).characters);
     const parents = [...chains.keys()].filter((parent) => folder.startsWith(`${parent}/`));
     const parent = parents.sort((a, b) => b.length - a.length)[0];
-    const chain = own + (parent === undefined ? 0 : chains.get(parent) ?? 0);
+    const chain = own + (parent === undefined ? 0 : (chains.get(parent) ?? 0));
     chains.set(folder, chain);
     largest = Math.max(largest, chain);
   }
@@ -109,7 +115,9 @@ async function nestedChain(view: RepoView): Promise<number> {
 export async function guidanceSize(view: RepoView): Promise<GuidanceSize> {
   const { root, imports: imported } = await rootAndImports(view);
   const nested = await nestedChain(view);
-  const skills = (await agentSkills(view))
-    .reduce((sum, skill) => sum + tokens(skill.name.length + skill.description.length), 0);
+  const skills = (await agentSkills(view)).reduce(
+    (sum, skill) => sum + tokens(skill.name.length + skill.description.length),
+    0,
+  );
   return { root, imports: imported, nested, skills, total: root + imported + nested + skills };
 }

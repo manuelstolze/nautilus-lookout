@@ -27,7 +27,7 @@ export const processRunner: Runner = {
     return {
       code: result.status ?? 1,
       stdout: result.stdout ?? "",
-      stderr: result.error ? `${result.stderr ?? ""}${result.error.message}` : result.stderr ?? "",
+      stderr: result.error ? `${result.stderr ?? ""}${result.error.message}` : (result.stderr ?? ""),
     };
   },
 };

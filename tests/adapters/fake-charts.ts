@@ -17,25 +17,28 @@ export async function writeFakeCharts(
 ): Promise<string> {
   const script = join(directory, "bin", "charts.js");
   await mkdir(join(directory, "bin"), { recursive: true });
-  await writeFile(script, [
-    `const catalogs = ${JSON.stringify(catalogs)};`,
-    `const details = ${JSON.stringify(details)};`,
-    "const [command, ...args] = process.argv.slice(2);",
-    "const entries = Object.values(catalogs).flat();",
-    `if (command === '--version') console.log(JSON.stringify({ module: 'charts', version: ${JSON.stringify(version)} }));`,
-    "else if (command === 'catalog' && args[0] === 'list') console.log(JSON.stringify({ catalogs: Object.keys(catalogs).map((name) => ({ name, path: `/catalogs/${name}`, remote: `git@example.test:${name}.git` })) }));",
-    "else if (command === 'find') {",
-    "  const catalogIndex = args.indexOf('--catalog');",
-    "  if (catalogIndex < 0) { console.log(JSON.stringify({ error: { code: 'usage', message: 'find requires --catalog' } })); process.exitCode = 1; }",
-    "  else console.log(JSON.stringify({ entries: catalogs[args[catalogIndex + 1]] ?? [] }));",
-    "}",
-    "else if (command === 'show') {",
-    "  const entry = entries.find((candidate) => candidate.id === args[0]);",
-    "  if (!entry) { console.log(JSON.stringify({ error: { code: 'entry-not-found', message: 'not listed' } })); process.exitCode = 2; }",
-    "  else console.log(JSON.stringify({ ...entry, local_path: null, local_path_status: 'missing', ...(details[args[0]] ?? {}) }));",
-    "}",
-    "else process.exit(2);",
-  ].join("\n"));
+  await writeFile(
+    script,
+    [
+      `const catalogs = ${JSON.stringify(catalogs)};`,
+      `const details = ${JSON.stringify(details)};`,
+      "const [command, ...args] = process.argv.slice(2);",
+      "const entries = Object.values(catalogs).flat();",
+      `if (command === '--version') console.log(JSON.stringify({ module: 'charts', version: ${JSON.stringify(version)} }));`,
+      "else if (command === 'catalog' && args[0] === 'list') console.log(JSON.stringify({ catalogs: Object.keys(catalogs).map((name) => ({ name, path: `/catalogs/${name}`, remote: `git@example.test:${name}.git` })) }));",
+      "else if (command === 'find') {",
+      "  const catalogIndex = args.indexOf('--catalog');",
+      "  if (catalogIndex < 0) { console.log(JSON.stringify({ error: { code: 'usage', message: 'find requires --catalog' } })); process.exitCode = 1; }",
+      "  else console.log(JSON.stringify({ entries: catalogs[args[catalogIndex + 1]] ?? [] }));",
+      "}",
+      "else if (command === 'show') {",
+      "  const entry = entries.find((candidate) => candidate.id === args[0]);",
+      "  if (!entry) { console.log(JSON.stringify({ error: { code: 'entry-not-found', message: 'not listed' } })); process.exitCode = 2; }",
+      "  else console.log(JSON.stringify({ ...entry, local_path: null, local_path_status: 'missing', ...(details[args[0]] ?? {}) }));",
+      "}",
+      "else process.exit(2);",
+    ].join("\n"),
+  );
   return script;
 }
 
@@ -52,7 +55,7 @@ export function chartsRunner(): Runner {
       return {
         code: result.status ?? 1,
         stdout: result.stdout ?? "",
-        stderr: result.error ? `${result.stderr ?? ""}${result.error.message}` : result.stderr ?? "",
+        stderr: result.error ? `${result.stderr ?? ""}${result.error.message}` : (result.stderr ?? ""),
       };
     },
   };

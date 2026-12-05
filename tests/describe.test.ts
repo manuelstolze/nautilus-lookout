@@ -12,13 +12,20 @@ const SCRIPT = join(PROJECT_ROOT, "scripts", "lookout.ts");
 const DISPATCHED = ["check", "suggest", "show", "log", "view", "describe", "--version"];
 
 function run(args: string[]): { status: number | null; stdout: string; stderr: string } {
-  return spawnSync(process.execPath, [SCRIPT, ...args], { cwd: PROJECT_ROOT, encoding: "utf8", env: { ...process.env, PATH: "" } });
+  return spawnSync(process.execPath, [SCRIPT, ...args], {
+    cwd: PROJECT_ROOT,
+    encoding: "utf8",
+    env: { ...process.env, PATH: "" },
+  });
 }
 
 /** The command names that the help text lists. */
 function helpCommands(text: string): string[] {
   const lines = text.split("\n");
-  return lines.slice(lines.indexOf("Commands:") + 1).filter((line) => line.startsWith("  ")).map((line) => line.trim().split(" ")[0] ?? "");
+  return lines
+    .slice(lines.indexOf("Commands:") + 1)
+    .filter((line) => line.startsWith("  "))
+    .map((line) => line.trim().split(" ")[0] ?? "");
 }
 
 type Described = {
@@ -39,7 +46,9 @@ describe("describe --json", () => {
   test("matches the snapshot taken before the shared parser, apart from the version", () => {
     const described = run(["describe", "--json"]);
     assert.equal(described.status, 0, described.stderr);
-    const snapshot = JSON.parse(readFileSync(join(PROJECT_ROOT, "tests", "fixtures", "describe.json"), "utf8")) as Described;
+    const snapshot = JSON.parse(
+      readFileSync(join(PROJECT_ROOT, "tests", "fixtures", "describe.json"), "utf8"),
+    ) as Described;
     assert.deepEqual({ ...(JSON.parse(described.stdout) as Described), version: "<version>" }, snapshot);
   });
 
@@ -63,7 +72,9 @@ describe("describe --json", () => {
 
   test("every listed command runs, and no other command does", () => {
     for (const command of DISPATCHED) {
-      const result = run(["check", "suggest", "show", "log", "view"].includes(command) ? [command, "--help"] : [command, "--json"]);
+      const result = run(
+        ["check", "suggest", "show", "log", "view"].includes(command) ? [command, "--help"] : [command, "--json"],
+      );
       assert.equal(result.status, 0, `${command}: ${result.stderr}`);
     }
     const unknown = run(["readiness", "--json"]);
@@ -74,22 +85,42 @@ describe("describe --json", () => {
   test("gives every command options, output fields, and known error codes", () => {
     const description = JSON.parse(run(["describe", "--json"]).stdout) as Described;
     for (const command of description.commands) {
-      assert.deepEqual(Object.keys(command.options.properties), command.name === "log" ? ["date", "json"] : ["json"], `${command.name}: options`);
+      assert.deepEqual(
+        Object.keys(command.options.properties),
+        command.name === "log" ? ["date", "json"] : ["json"],
+        `${command.name}: options`,
+      );
       assert.ok(Object.keys(command.output.fields).length > 0, `${command.name}: output fields`);
       assert.ok(command.errors.includes("usage"), `${command.name}: usage error`);
       for (const code of command.errors) assert.ok(code in ERROR_CODES, `${command.name}: ${code}`);
     }
     const check = description.commands.find(({ name }) => name === "check");
-    assert.deepEqual(check?.errors, ["usage", "external", "module-version-unsupported", "unknown-repository", "no-report"]);
+    assert.deepEqual(check?.errors, [
+      "usage",
+      "external",
+      "module-version-unsupported",
+      "unknown-repository",
+      "no-report",
+    ]);
     assert.deepEqual(Object.keys(check?.output.fields ?? {}), [
-      "checked_at", "totals", "repositories", "repositories[].status", "repositories[].profile", "repositories[].total",
-      "repositories[].guidance_tokens", "repositories[].checked_at", "row",
+      "checked_at",
+      "totals",
+      "repositories",
+      "repositories[].status",
+      "repositories[].profile",
+      "repositories[].total",
+      "repositories[].guidance_tokens",
+      "repositories[].checked_at",
+      "row",
     ]);
   });
 
   test("lists every error code, for Charts missing, Charts version, and usage, with its category and exit code", () => {
     const description = JSON.parse(run(["describe", "--json"]).stdout) as Described;
-    assert.deepEqual(description.errors.map(({ code }) => code), Object.keys(ERROR_CODES));
+    assert.deepEqual(
+      description.errors.map(({ code }) => code),
+      Object.keys(ERROR_CODES),
+    );
     assert.deepEqual(
       Object.fromEntries(description.errors.map(({ code, category, exit_code }) => [code, [category, exit_code]])),
       {
@@ -128,12 +159,37 @@ describe("describe --json", () => {
       return missingFromDescription(copy);
     };
     const check = (copy: Described) => copy.commands.find(({ name }) => name === "check")!;
-    assert.deepEqual(without((copy) => { copy.commands = copy.commands.filter(({ name }) => name !== "view"); }), ["command view"]);
-    assert.deepEqual(without((copy) => { delete check(copy).arguments; }), ["check argument id"]);
-    assert.deepEqual(without((copy) => { check(copy).usage = "[--json]"; }), ["check usage <id>"]);
-    assert.deepEqual(without((copy) => { delete check(copy).output.fields["repositories[].checked_at"]; }), ["check field repositories[].checked_at"]);
+    assert.deepEqual(
+      without((copy) => {
+        copy.commands = copy.commands.filter(({ name }) => name !== "view");
+      }),
+      ["command view"],
+    );
+    assert.deepEqual(
+      without((copy) => {
+        delete check(copy).arguments;
+      }),
+      ["check argument id"],
+    );
+    assert.deepEqual(
+      without((copy) => {
+        check(copy).usage = "[--json]";
+      }),
+      ["check usage <id>"],
+    );
+    assert.deepEqual(
+      without((copy) => {
+        delete check(copy).output.fields["repositories[].checked_at"];
+      }),
+      ["check field repositories[].checked_at"],
+    );
     for (const code of ["unknown-repository", "no-report", "no-terminal"]) {
-      assert.deepEqual(without((copy) => { copy.errors = copy.errors.filter((error) => error.code !== code); }), [`error ${code}`]);
+      assert.deepEqual(
+        without((copy) => {
+          copy.errors = copy.errors.filter((error) => error.code !== code);
+        }),
+        [`error ${code}`],
+      );
     }
   });
 
@@ -145,8 +201,22 @@ describe("describe --json", () => {
     assert.ok(suggest.arguments?.id);
     assert.deepEqual(Object.keys(suggest.options.properties), ["json"]);
     assert.deepEqual(Object.keys(suggest.output.fields), [
-      "id", "status", "profile", "passed", "total", "guidance_tokens", "checked_at", "reason", "missing",
-      "facts.guidance", "facts.scripts", "facts.languages", "facts.profile", "facts.tokens", "facts.charts", "report_updated",
+      "id",
+      "status",
+      "profile",
+      "passed",
+      "total",
+      "guidance_tokens",
+      "checked_at",
+      "reason",
+      "missing",
+      "facts.guidance",
+      "facts.scripts",
+      "facts.languages",
+      "facts.profile",
+      "facts.tokens",
+      "facts.charts",
+      "report_updated",
     ]);
     assert.deepEqual(suggest.errors, ["usage", "external", "module-version-unsupported", "unknown-repository"]);
   });
@@ -156,7 +226,8 @@ describe("describe --json", () => {
     for (const name of ["check", "show"]) {
       const fields = description.commands.find((command) => command.name === name)?.output.fields ?? {};
       const status = fields["repositories[].status"] ?? "";
-      for (const value of ["fully ready", "ready", "not ready", "check failed", "not checked"]) assert.match(status, new RegExp(value), name);
+      for (const value of ["fully ready", "ready", "not ready", "check failed", "not checked"])
+        assert.match(status, new RegExp(value), name);
       assert.ok(fields["repositories[].profile"], name);
       assert.ok(fields["repositories[].guidance_tokens"], name);
       assert.match(fields.totals ?? "", /fully_ready, ready, not_ready, check_failed, not_checked/, name);
@@ -166,7 +237,9 @@ describe("describe --json", () => {
 
   test("lists log with its usage, options, output fields, errors, and an events catalog", () => {
     const description = JSON.parse(run(["describe", "--json"]).stdout) as Described;
-    const log = description.commands.find(({ name }) => name === "log") as Described["commands"][number] & { events?: Array<Record<string, unknown>> };
+    const log = description.commands.find(({ name }) => name === "log") as Described["commands"][number] & {
+      events?: Array<Record<string, unknown>>;
+    };
     assert.ok(log, "describe --json lists log");
     assert.equal(log.usage, "[--date <YYYY-MM-DD>] [--json]");
     assert.deepEqual(log.errors, ["usage"]);
@@ -185,7 +258,9 @@ describe("describe --json", () => {
 
   test("fails when code logs an event name that events lacks, and every event is logged somewhere", () => {
     const description = JSON.parse(run(["describe", "--json"]).stdout) as Described;
-    const log = description.commands.find(({ name }) => name === "log") as unknown as { events: Array<{ name: string }> };
+    const log = description.commands.find(({ name }) => name === "log") as unknown as {
+      events: Array<{ name: string }>;
+    };
     const catalog = new Set(log.events.map(({ name }) => name));
     const used = new Set<string>();
     const walk = (directory: string): void => {
@@ -193,13 +268,22 @@ describe("describe --json", () => {
         const path = join(directory, entry.name);
         if (entry.isDirectory()) walk(path);
         else if (entry.name.endsWith(".ts")) {
-          for (const match of readFileSync(path, "utf8").matchAll(/\.write\(\s*"(lookout\.[^"]+)"/g)) used.add(match[1] as string);
+          for (const match of readFileSync(path, "utf8").matchAll(/\.write\(\s*"(lookout\.[^"]+)"/g))
+            used.add(match[1] as string);
         }
       }
     };
     walk(join(PROJECT_ROOT, "src"));
-    assert.deepEqual([...used].filter((name) => !catalog.has(name)), [], "logged names missing from events");
-    assert.deepEqual([...catalog].filter((name) => !used.has(name)), [], "events that no code logs");
+    assert.deepEqual(
+      [...used].filter((name) => !catalog.has(name)),
+      [],
+      "logged names missing from events",
+    );
+    assert.deepEqual(
+      [...catalog].filter((name) => !used.has(name)),
+      [],
+      "events that no code logs",
+    );
   });
 
   test("--version --json reports the version from package.json", () => {
@@ -220,7 +304,8 @@ function missingFromDescription(description: Described): string[] {
   if (!check?.arguments?.id) missing.push("check argument id");
   if (!check?.usage.includes("<id>")) missing.push("check usage <id>");
   if (!check?.output.fields["repositories[].checked_at"]) missing.push("check field repositories[].checked_at");
-  for (const code of ["unknown-repository", "no-report"]) if (check && !check.errors.includes(code)) missing.push(`check error ${code}`);
+  for (const code of ["unknown-repository", "no-report"])
+    if (check && !check.errors.includes(code)) missing.push(`check error ${code}`);
   for (const code of ["unknown-repository", "no-report", "no-terminal"]) {
     if (!description.errors.some((error) => error.code === code)) missing.push(`error ${code}`);
   }

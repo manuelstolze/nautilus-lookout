@@ -78,13 +78,7 @@
           "row": "with <id>, only the row object, with the same fields as a repositories entry"
         }
       },
-      "errors": [
-        "usage",
-        "external",
-        "module-version-unsupported",
-        "unknown-repository",
-        "no-report"
-      ]
+      "errors": ["usage", "external", "module-version-unsupported", "unknown-repository", "no-report"]
     },
     {
       "name": "suggest",
@@ -125,12 +119,7 @@
           "report_updated": "true when the saved report's row was replaced; false when no report is saved, which also prints a note"
         }
       },
-      "errors": [
-        "usage",
-        "external",
-        "module-version-unsupported",
-        "unknown-repository"
-      ]
+      "errors": ["usage", "external", "module-version-unsupported", "unknown-repository"]
     },
     {
       "name": "show",
@@ -161,9 +150,7 @@
           "report": "null when no report has been saved"
         }
       },
-      "errors": [
-        "usage"
-      ]
+      "errors": ["usage"]
     },
     {
       "name": "log",
@@ -195,49 +182,27 @@
           "Attributes": "with --json, per line: event.name, lookout.command (check, suggest, or view), process.pid, repository.id for an event about one repository, and the event's own attributes"
         }
       },
-      "errors": [
-        "usage"
-      ],
+      "errors": ["usage"],
       "events": [
         {
           "name": "lookout.repository.checked",
           "severity": "INFO",
           "summary": "A repository read ended fully ready, ready, not ready, or not checked.",
-          "attributes": [
-            "repository.id",
-            "status",
-            "profile",
-            "passed",
-            "total",
-            "duration_ms"
-          ],
-          "optional_attributes": [
-            "reason",
-            "truncated"
-          ]
+          "attributes": ["repository.id", "status", "profile", "passed", "total", "duration_ms"],
+          "optional_attributes": ["reason", "truncated"]
         },
         {
           "name": "lookout.repository.check_failed",
           "severity": "WARN",
           "summary": "A repository read ended check failed, with its full reason.",
-          "attributes": [
-            "repository.id",
-            "profile",
-            "reason",
-            "duration_ms"
-          ],
-          "optional_attributes": [
-            "truncated"
-          ]
+          "attributes": ["repository.id", "profile", "reason", "duration_ms"],
+          "optional_attributes": ["truncated"]
         },
         {
           "name": "lookout.check.completed",
           "severity": "INFO",
           "summary": "check or check <id> read its repositories and saved the report.",
-          "attributes": [
-            "repository.count",
-            "duration_ms"
-          ],
+          "attributes": ["repository.count", "duration_ms"],
           "optional_attributes": [
             "repository.id",
             "totals.fully_ready",
@@ -251,73 +216,42 @@
           "name": "lookout.check.failed",
           "severity": "ERROR",
           "summary": "check or check <id> ended with an error before it saved.",
-          "attributes": [
-            "error.code",
-            "duration_ms"
-          ],
-          "optional_attributes": [
-            "repository.id"
-          ]
+          "attributes": ["error.code", "duration_ms"],
+          "optional_attributes": ["repository.id"]
         },
         {
           "name": "lookout.suggest.completed",
           "severity": "INFO",
           "summary": "suggest read one repository and printed its suggestions.",
-          "attributes": [
-            "repository.id",
-            "report_updated",
-            "duration_ms"
-          ],
+          "attributes": ["repository.id", "report_updated", "duration_ms"],
           "optional_attributes": []
         },
         {
           "name": "lookout.suggest.failed",
           "severity": "ERROR",
           "summary": "suggest ended with an error.",
-          "attributes": [
-            "error.code",
-            "duration_ms"
-          ],
-          "optional_attributes": [
-            "repository.id"
-          ]
+          "attributes": ["error.code", "duration_ms"],
+          "optional_attributes": ["repository.id"]
         },
         {
           "name": "lookout.view.check.failed",
           "severity": "ERROR",
           "summary": "The view's check child failed, with its whole standard error.",
-          "attributes": [
-            "process.command_args",
-            "stderr"
-          ],
-          "optional_attributes": [
-            "exit.code",
-            "signal",
-            "truncated"
-          ]
+          "attributes": ["process.command_args", "stderr"],
+          "optional_attributes": ["exit.code", "signal", "truncated"]
         },
         {
           "name": "lookout.view.fix.failed",
           "severity": "ERROR",
           "summary": "The view's fix child failed, with its whole standard error.",
-          "attributes": [
-            "repository.id",
-            "stderr"
-          ],
-          "optional_attributes": [
-            "exit.code",
-            "signal",
-            "truncated"
-          ]
+          "attributes": ["repository.id", "stderr"],
+          "optional_attributes": ["exit.code", "signal", "truncated"]
         },
         {
           "name": "lookout.view.fix.opened",
           "severity": "INFO",
           "summary": "The view's fix run opened a specify session.",
-          "attributes": [
-            "repository.id",
-            "space"
-          ],
+          "attributes": ["repository.id", "space"],
           "optional_attributes": []
         }
       ]
@@ -343,10 +277,7 @@
           "error": "the view prints nothing on standard output; with --json, an error as code, message, and details"
         }
       },
-      "errors": [
-        "usage",
-        "no-terminal"
-      ]
+      "errors": ["usage", "no-terminal"]
     },
     {
       "name": "describe",
@@ -372,9 +303,7 @@
           "commands": "every command with its usage, summary, options, output fields, and error codes"
         }
       },
-      "errors": [
-        "usage"
-      ]
+      "errors": ["usage"]
     },
     {
       "name": "--version",
@@ -398,9 +327,7 @@
           "version": "the module version"
         }
       },
-      "errors": [
-        "usage"
-      ]
+      "errors": ["usage"]
     }
   ]
 }

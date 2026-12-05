@@ -61,7 +61,11 @@ export function createCheckController(options: CheckControllerOptions): CheckCon
   const command = options.command ?? "lookout";
   const prefix = options.prefix ?? [];
   const spawn = options.spawn;
-  const kill = options.kill ?? ((child, signal) => { child.kill(signal); });
+  const kill =
+    options.kill ??
+    ((child, signal) => {
+      child.kill(signal);
+    });
   let currentState: CheckState = { status: "idle" };
   let child: CheckChild | undefined;
   let exited = true;
@@ -83,12 +87,14 @@ export function createCheckController(options: CheckControllerOptions): CheckCon
     exited = true;
     if (stopping) currentState = { status: "idle" };
     else if (!error && code === 0 && signal === null) currentState = { status: "idle" };
-    else currentState = {
-      status: "error",
-      reason: lastStderrLine()
-        ?? jsonErrorMessage(stdoutOutput)
-        ?? (error ? errorMessage(error) : `lookout check exited with ${signal ?? `code ${code}`}`),
-    };
+    else
+      currentState = {
+        status: "error",
+        reason:
+          lastStderrLine() ??
+          jsonErrorMessage(stdoutOutput) ??
+          (error ? errorMessage(error) : `lookout check exited with ${signal ?? `code ${code}`}`),
+      };
     if (currentState.status === "error") {
       options.onFailure?.({
         args: currentArgs,
@@ -121,7 +127,9 @@ export function createCheckController(options: CheckControllerOptions): CheckCon
         return Promise.resolve();
       }
       child = nextChild;
-      completion = new Promise<void>((resolve) => { resolveCompletion = resolve; });
+      completion = new Promise<void>((resolve) => {
+        resolveCompletion = resolve;
+      });
       nextChild.stdout?.on("data", (chunk) => {
         if (child === nextChild) stdoutOutput = `${stdoutOutput}${String(chunk)}`.slice(-MAX_OUTPUT);
       });

@@ -31,16 +31,8 @@ export const LOG_EVENTS: LogEvent[] = [
   {
     name: "lookout.repository.checked",
     severity: "INFO",
-    summary:
-      "A repository read ended fully ready, ready, not ready, or not checked.",
-    attributes: [
-      "repository.id",
-      "status",
-      "profile",
-      "passed",
-      "total",
-      "duration_ms",
-    ],
+    summary: "A repository read ended fully ready, ready, not ready, or not checked.",
+    attributes: ["repository.id", "status", "profile", "passed", "total", "duration_ms"],
     optional_attributes: ["reason", "truncated"],
   },
   {
@@ -116,12 +108,7 @@ export function timestampOf(now: Date): string {
   return `${now.toISOString().slice(0, 19)}Z`;
 }
 
-export function logRecord(
-  name: string,
-  body: string,
-  attributes: LogAttributes,
-  now: Date,
-): LogRecord {
+export function logRecord(name: string, body: string, attributes: LogAttributes, now: Date): LogRecord {
   const event = findLogEvent(name);
   if (event === undefined) {
     throw new Error(`unknown log event: ${name}`);

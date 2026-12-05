@@ -66,7 +66,14 @@ export function parseCommandArguments(spec: ParserSpec, args: readonly string[])
   }
   const missing = (spec.options.required ?? []).find((name) => !Object.hasOwn(options, name));
   if (missing !== undefined) return usage(`--${missing} is required`);
-  return checkPositionals(spec.positionals ?? { maxItems: 0 }, positionals) ?? { ok: true, help: false, options, positionals };
+  return (
+    checkPositionals(spec.positionals ?? { maxItems: 0 }, positionals) ?? {
+      ok: true,
+      help: false,
+      options,
+      positionals,
+    }
+  );
 }
 
 /** The text of a string option, or undefined when it was not given. */
@@ -96,17 +103,22 @@ function parseArgsOptions(properties: Record<string, OptionSchema>): Record<stri
   );
 }
 
-function parseOption(properties: Record<string, OptionSchema>, token: OptionToken): string | number | boolean | UsageFailure {
+function parseOption(
+  properties: Record<string, OptionSchema>,
+  token: OptionToken,
+): string | number | boolean | UsageFailure {
   const schema = Object.hasOwn(properties, token.name) ? properties[token.name] : undefined;
   if (!schema || !token.rawName.startsWith("--")) return usage(`unknown option: ${token.rawName}`);
   const name = `--${token.name}`;
-  if (token.inlineValue) return usage(`${name}=${token.value ?? ""} is not accepted; write ${name} and its value apart`);
+  if (token.inlineValue)
+    return usage(`${name}=${token.value ?? ""} is not accepted; write ${name} and its value apart`);
   if (schema.type === "boolean") return true;
   const value = token.value;
   if (value === undefined || value.startsWith("-")) return usage(`${name} needs a value${describedAs(schema)}`);
   if (schema.type === "integer") return parseInteger(name, schema, value);
   if (schema.enum && !schema.enum.includes(value)) return usage(`${name} must be one of ${schema.enum.join(", ")}`);
-  if (schema.pattern && !new RegExp(schema.pattern).test(value)) return usage(`${name} must match ${schema.pattern}: ${value}`);
+  if (schema.pattern && !new RegExp(schema.pattern).test(value))
+    return usage(`${name} must match ${schema.pattern}: ${value}`);
   return value;
 }
 
@@ -117,7 +129,8 @@ function describedAs(schema: OptionSchema): string {
 function parseInteger(name: string, schema: OptionSchema, value: string): number | UsageFailure {
   if (!/^[0-9]+$/.test(value)) return usage(`${name} must be a whole number`);
   const number = Number(value);
-  if (schema.minimum !== undefined && number < schema.minimum) return usage(`${name} must be at least ${schema.minimum}`);
+  if (schema.minimum !== undefined && number < schema.minimum)
+    return usage(`${name} must be at least ${schema.minimum}`);
   return number;
 }
 

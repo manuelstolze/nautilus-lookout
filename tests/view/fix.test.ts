@@ -27,7 +27,9 @@ test("runs bridge specify <id> --readiness --json after the command's prefix, on
   assert.ok(completion);
   assert.equal(fix.running(), true);
   assert.equal(fix.start("beta"), undefined, "a second start waits for the first run");
-  assert.deepEqual(calls, [{ command: "node", args: ["/bridge/bin/bridge.js", "specify", "alpha", "--readiness", "--json"] }]);
+  assert.deepEqual(calls, [
+    { command: "node", args: ["/bridge/bin/bridge.js", "specify", "alpha", "--readiness", "--json"] },
+  ]);
   children[0].stdout.emit("data", '{"repository":"alpha","backend":"herdr-core",');
   children[0].stdout.emit("data", '"harness_type":"claude","space":"nautilus-alpha"}\n');
   children[0].exit(0);
@@ -54,7 +56,11 @@ test("a failed run gives the first stderr line, a --json error, or the exit code
 });
 
 test("a spawn error fails the run without blocking the next one", async () => {
-  const fix = createFixController({ spawn: () => { throw new Error("spawn bridge ENOENT"); } });
+  const fix = createFixController({
+    spawn: () => {
+      throw new Error("spawn bridge ENOENT");
+    },
+  });
   assert.deepEqual(await fix.start("alpha"), { status: "failed", reason: "spawn bridge ENOENT" });
   assert.equal(fix.running(), false);
 });
@@ -64,7 +70,9 @@ test("stop sends SIGTERM and waits until the fix child exits", async () => {
   const fix = controller(children);
   const completion = fix.start("alpha");
   let stopped = false;
-  const stopping = fix.stop().then(() => { stopped = true; });
+  const stopping = fix.stop().then(() => {
+    stopped = true;
+  });
   await new Promise((resolve) => setTimeout(resolve, 10));
   assert.deepEqual(children[0].killCalls, ["SIGTERM"]);
   assert.equal(stopped, false, "stop waits for the exit");

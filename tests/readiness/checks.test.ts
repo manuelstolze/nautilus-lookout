@@ -27,11 +27,17 @@ const FULL: Record<string, string> = {
 const LINKS = { "CLAUDE.md": "AGENTS.md" };
 
 function view(files: Record<string, string | undefined>, links: Record<string, string> = LINKS) {
-  const present = Object.fromEntries(Object.entries(files).filter((entry): entry is [string, string] => entry[1] !== undefined));
+  const present = Object.fromEntries(
+    Object.entries(files).filter((entry): entry is [string, string] => entry[1] !== undefined),
+  );
   return memoryRepoView(present, links);
 }
 
-async function run(files: Record<string, string | undefined>, profile: Profile = "code", links: Record<string, string> = LINKS) {
+async function run(
+  files: Record<string, string | undefined>,
+  profile: Profile = "code",
+  links: Record<string, string> = LINKS,
+) {
   return evaluate(view(files, links), profile);
 }
 
@@ -51,7 +57,10 @@ function agentsOf(characters: number): string {
 describe("readiness status", () => {
   test("a code repository is fully ready, ready without an ADR, and not ready without CONTRIBUTING.md at 10 of 11", async () => {
     const full = await run(FULL);
-    assert.deepEqual(full.checks.filter((check) => !check.passed).map((check) => check.name), []);
+    assert.deepEqual(
+      full.checks.filter((check) => !check.passed).map((check) => check.name),
+      [],
+    );
     assert.equal(full.status, "fully ready");
     assert.equal(full.total, 11);
 
@@ -66,9 +75,27 @@ describe("readiness status", () => {
   });
 
   test("the status rule needs every required check for ready and every check for fully ready", () => {
-    assert.equal(statusOf([{ kind: "required", passed: true }, { kind: "recommended", passed: true }]), "fully ready");
-    assert.equal(statusOf([{ kind: "required", passed: true }, { kind: "recommended", passed: false }]), "ready");
-    assert.equal(statusOf([{ kind: "required", passed: false }, { kind: "recommended", passed: true }]), "not ready");
+    assert.equal(
+      statusOf([
+        { kind: "required", passed: true },
+        { kind: "recommended", passed: true },
+      ]),
+      "fully ready",
+    );
+    assert.equal(
+      statusOf([
+        { kind: "required", passed: true },
+        { kind: "recommended", passed: false },
+      ]),
+      "ready",
+    );
+    assert.equal(
+      statusOf([
+        { kind: "required", passed: false },
+        { kind: "recommended", passed: true },
+      ]),
+      "not ready",
+    );
   });
 
   test("a config repository counts 8 checks, and a missing CONTRIBUTING.md keeps it ready but not fully ready", async () => {
@@ -97,14 +124,20 @@ describe("readiness status", () => {
 describe("guidance", () => {
   test("passes with a CLAUDE.md symbolic link to AGENTS.md or a CLAUDE.md that imports it", async () => {
     assert.equal(result(await run(FULL), "guidance"), true);
-    assert.equal(result(await run({ ...FULL, "CLAUDE.md": "Claude notes\n@AGENTS.md\n" }, "code", {}), "guidance"), true);
+    assert.equal(
+      result(await run({ ...FULL, "CLAUDE.md": "Claude notes\n@AGENTS.md\n" }, "code", {}), "guidance"),
+      true,
+    );
   });
 
   test("fails with AGENTS.md alone, CLAUDE.md alone, a copied CLAUDE.md, or an empty AGENTS.md", async () => {
     const alone = await run(FULL, "code", {});
     assert.equal(result(alone, "guidance"), false);
     assert.match(details(alone, "guidance").join("\n"), /CLAUDE\.md is missing/);
-    assert.equal(result(await run({ ...FULL, "AGENTS.md": undefined, "CLAUDE.md": AGENTS }, "code", {}), "guidance"), false);
+    assert.equal(
+      result(await run({ ...FULL, "AGENTS.md": undefined, "CLAUDE.md": AGENTS }, "code", {}), "guidance"),
+      false,
+    );
     const copy = await run({ ...FULL, "CLAUDE.md": AGENTS }, "code", {});
     assert.equal(result(copy, "guidance"), false);
     assert.match(details(copy, "guidance").join("\n"), /symbolic link .* @AGENTS\.md/);
@@ -114,7 +147,11 @@ describe("guidance", () => {
 
 describe("verify-command", () => {
   const withCommand = (command: string, files: Record<string, string | undefined> = {}) =>
-    run({ ...FULL, "AGENTS.md": `${AGENTS}\nAlso run \`${command}\`.\n`.replace("`npm test`", "`npm run missing`"), ...files });
+    run({
+      ...FULL,
+      "AGENTS.md": `${AGENTS}\nAlso run \`${command}\`.\n`.replace("`npm test`", "`npm run missing`"),
+      ...files,
+    });
 
   test("passes for a package.json script and a present wrapper", async () => {
     assert.equal(result(await run(FULL), "verify-command"), true);
@@ -122,7 +159,10 @@ describe("verify-command", () => {
     assert.equal(result(await withCommand("make check", { Makefile: "check:\n\techo ok\n" }), "verify-command"), true);
     assert.equal(result(await withCommand("just lint", { justfile: "lint:\n  echo ok\n" }), "verify-command"), true);
     assert.equal(result(await withCommand("go test ./...", { "go.mod": "module x\n" }), "verify-command"), true);
-    assert.equal(result(await withCommand("./scripts/check.sh", { "scripts/check.sh": "#!/bin/sh\n" }), "verify-command"), true);
+    assert.equal(
+      result(await withCommand("./scripts/check.sh", { "scripts/check.sh": "#!/bin/sh\n" }), "verify-command"),
+      true,
+    );
   });
 
   test("fails for a missing target or wrapper, and lists the commands it found", async () => {
@@ -149,7 +189,8 @@ describe("links", () => {
     assert.deepEqual(details(broken, "links"), ["README.md links docs/missing.md, which does not exist"]);
     const ignored = await run({
       ...FULL,
-      "README.md": "[web](https://example.test) [mail](mailto:a@example.test) [top](#top) [adr](docs/adr/) [self](README.md#x)\n",
+      "README.md":
+        "[web](https://example.test) [mail](mailto:a@example.test) [top](#top) [adr](docs/adr/) [self](README.md#x)\n",
     });
     assert.equal(result(ignored, "links"), true);
   });
@@ -172,7 +213,10 @@ describe("guidance-index", () => {
     const noGlossary = await run({ ...FULL, "AGENTS.md": AGENTS.replace(/^- \[GLOSSARY.*$/m, "") });
     assert.equal(result(noGlossary, "guidance-index"), false);
     assert.match(details(noGlossary, "guidance-index").join("\n"), /GLOSSARY\.md/);
-    const bare = await run({ ...FULL, "AGENTS.md": AGENTS.replace(": read before you commit or open a merge request.", "") });
+    const bare = await run({
+      ...FULL,
+      "AGENTS.md": AGENTS.replace(": read before you commit or open a merge request.", ""),
+    });
     assert.equal(result(bare, "guidance-index"), false);
     const config = await run({ ...FULL, "AGENTS.md": AGENTS.replace(/^- \[GLOSSARY.*$/m, "") }, "config");
     assert.equal(result(config, "guidance-index"), true);
@@ -182,7 +226,10 @@ describe("guidance-index", () => {
 describe("guidance budget and ceiling", () => {
   test("a code repository at about 3,500 tokens fails the budget, passes the ceiling, and stays ready", async () => {
     const evaluation = await run({ ...FULL, "AGENTS.md": agentsOf(14_000) });
-    assert.ok(evaluation.guidance.total > 3_000 && evaluation.guidance.total < 3_510, String(evaluation.guidance.total));
+    assert.ok(
+      evaluation.guidance.total > 3_000 && evaluation.guidance.total < 3_510,
+      String(evaluation.guidance.total),
+    );
     assert.equal(result(evaluation, "guidance-budget"), false);
     assert.equal(result(evaluation, "guidance-ceiling"), true);
     assert.equal(evaluation.status, "ready");

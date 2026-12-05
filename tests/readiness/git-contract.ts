@@ -37,12 +37,15 @@ export function gitContract(name: string, factory: GitSubjectFactory): void {
       const result = await git("git", args(["ls-tree", "-r", "-z", ref]), OPTIONS);
       assert.equal(result.code, 0, result.stderr);
       const entries = treeEntries(result.stdout).map(({ path, mode }) => ({ path, mode }));
-      assert.deepEqual(entries.sort((a, b) => (a.path < b.path ? -1 : 1)), [
-        { path: "CLAUDE.md", mode: "120000" },
-        { path: "README.md", mode: "100644" },
-        { path: "docs/guide.md", mode: "100644" },
-        { path: "package.json", mode: "100644" },
-      ]);
+      assert.deepEqual(
+        entries.sort((a, b) => (a.path < b.path ? -1 : 1)),
+        [
+          { path: "CLAUDE.md", mode: "120000" },
+          { path: "README.md", mode: "100644" },
+          { path: "docs/guide.md", mode: "100644" },
+          { path: "package.json", mode: "100644" },
+        ],
+      );
     }));
 
   test(`${name}: cat-file gives a file's size in bytes and its content`, () =>

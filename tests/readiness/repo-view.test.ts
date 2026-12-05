@@ -15,7 +15,12 @@ const FILES: Record<string, string> = {
 };
 
 function runGit(command: string, args: string[], options: GitOptions) {
-  const result = spawnSync(command, args, { cwd: options.cwd, env: options.env, timeout: options.timeoutMs, encoding: "utf8" });
+  const result = spawnSync(command, args, {
+    cwd: options.cwd,
+    env: options.env,
+    timeout: options.timeoutMs,
+    encoding: "utf8",
+  });
   return { code: result.status ?? 1, stdout: result.stdout ?? "", stderr: result.stderr ?? "" };
 }
 
@@ -70,7 +75,11 @@ describe("RepoView", () => {
       const outcome = await readRepositoryWith(
         { id: "demo", local_path: repository, local_path_status: "ok", "default-branch": "main" },
         { git: async (command, args, options) => runGit(command, args, options) },
-        async (view) => { await assertFilesView(view); checked = true; return "inspected"; },
+        async (view) => {
+          await assertFilesView(view);
+          checked = true;
+          return "inspected";
+        },
       );
       assert.equal(outcome.read.kind, "read");
       assert.equal(outcome.inspected, "inspected");
@@ -92,7 +101,10 @@ describe("RepoView", () => {
       const outcome = await readRepositoryWith(
         { id: "demo", remote: `file://${bare}`, "default-branch": "main" },
         { git: async (command, args, options) => runGit(command, args, options), temporaryDirectory },
-        async (view) => { await assertFilesView(view); return true; },
+        async (view) => {
+          await assertFilesView(view);
+          return true;
+        },
       );
       assert.equal(outcome.read.kind, "read");
       assert.equal(outcome.inspected, true);
@@ -109,7 +121,12 @@ describe("RepoView", () => {
     assert.equal(memory.partial, true);
 
     const fakeGit: GitRunner = async (_command, args) => {
-      if (args.includes("ls-tree")) return { code: 0, stdout: paths.map((path) => `100644 blob ${"a".repeat(40)}\t${path}\0`).join(""), stderr: "" };
+      if (args.includes("ls-tree"))
+        return {
+          code: 0,
+          stdout: paths.map((path) => `100644 blob ${"a".repeat(40)}\t${path}\0`).join(""),
+          stderr: "",
+        };
       return { code: 0, stdout: "", stderr: "" };
     };
     const outcome = await readRepositoryWith(
@@ -163,7 +180,10 @@ describe("RepoView", () => {
       const outcome = await readRepositoryWith(
         { id: "demo", remote: "https://example.test/missing.git" },
         {
-          git: async () => { clones += 1; return { code: 128, stdout: "", stderr: "fatal: repository not found\n" }; },
+          git: async () => {
+            clones += 1;
+            return { code: 128, stdout: "", stderr: "fatal: repository not found\n" };
+          },
           temporaryDirectory: directory,
         },
         async () => "never",

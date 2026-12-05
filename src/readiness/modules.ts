@@ -57,18 +57,12 @@ function locateModule(name: string, environment: Environment, homeDirectory: str
 }
 
 /** Where the `charts` command is: a checkout named by `NAUTILUS_CHARTS`, or `charts` on `PATH`. */
-export function locateCharts(
-  environment: Environment = process.env,
-  homeDirectory = homedir(),
-): ModuleLocation {
+export function locateCharts(environment: Environment = process.env, homeDirectory = homedir()): ModuleLocation {
   return locateModule("charts", environment, homeDirectory);
 }
 
 /** Where the `bridge` command is, for the view's fix key: a checkout named by `NAUTILUS_BRIDGE`, or `bridge` on `PATH`. */
-export function locateBridge(
-  environment: Environment = process.env,
-  homeDirectory = homedir(),
-): ModuleLocation {
+export function locateBridge(environment: Environment = process.env, homeDirectory = homedir()): ModuleLocation {
   return locateModule("bridge", environment, homeDirectory);
 }
 

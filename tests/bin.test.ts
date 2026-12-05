@@ -41,7 +41,9 @@ describe("Node version check", () => {
   });
 
   test("takes the minimum from engines in package.json, which this Node meets", async () => {
-    const manifest = JSON.parse(await readFile(join(PROJECT_ROOT, "package.json"), "utf8")) as { engines: { node: string } };
+    const manifest = JSON.parse(await readFile(join(PROJECT_ROOT, "package.json"), "utf8")) as {
+      engines: { node: string };
+    };
     assert.equal(enginesRange(), manifest.engines.node);
     assert.equal(minimumNodeVersion(enginesRange()), "26.0.0");
     assert.equal(runtimeError(process.versions.node, enginesRange()), null);
@@ -80,7 +82,11 @@ describe("lookout check through bin/lookout.js", () => {
     const directory = await mkdtemp(join(tmpdir(), "lookout-bin-test-"));
     try {
       await writeFakeCharts(directory, {
-        private: [{ type: "repository", id: "alpha" }, { type: "system", id: "platform" }, { type: "repository", id: "beta" }],
+        private: [
+          { type: "repository", id: "alpha" },
+          { type: "system", id: "platform" },
+          { type: "repository", id: "beta" },
+        ],
         work: [{ type: "repository", id: "gamma" }],
       });
       const state = join(directory, "state");
@@ -88,13 +94,17 @@ describe("lookout check through bin/lookout.js", () => {
       const result = spawnSync(process.execPath, [BIN, "check"], { encoding: "utf8", env: environment });
 
       assert.equal(result.status, 0, result.stderr);
-      for (const id of ["alpha", "beta", "gamma"]) assert.match(result.stdout, new RegExp(`^${id} \\| not checked`, "m"));
+      for (const id of ["alpha", "beta", "gamma"])
+        assert.match(result.stdout, new RegExp(`^${id} \\| not checked`, "m"));
       assert.doesNotMatch(result.stdout, /platform/);
       assert.match(result.stdout, /Totals: fully ready 0, ready 0, not ready 0, check failed 0, not checked 3/);
       const stored = JSON.parse(await readFile(join(state, "nautilus-lookout", "readiness.json"), "utf8")) as {
         repositories: Array<{ id: string }>;
       };
-      assert.deepEqual(stored.repositories.map((repository) => repository.id), ["alpha", "beta", "gamma"]);
+      assert.deepEqual(
+        stored.repositories.map((repository) => repository.id),
+        ["alpha", "beta", "gamma"],
+      );
       assert.equal(existsSync(join(state, "nautilus-bridge")), false);
 
       const missing = spawnSync(process.execPath, [BIN, "check"], {

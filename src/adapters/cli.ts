@@ -10,7 +10,13 @@ import type { ReadinessDependencies } from "../readiness/readiness.ts";
 import { stateDirectory as defaultStateDirectory } from "../readiness/state.ts";
 import { runSuggest, suggestUsage } from "../readiness/suggest.ts";
 import type { Environment, Runner } from "../readiness/types.ts";
-import { booleanOption, parseCommandArguments, stringOption, type ParsedOptions, type PositionalsSchema } from "./parser.ts";
+import {
+  booleanOption,
+  parseCommandArguments,
+  stringOption,
+  type ParsedOptions,
+  type PositionalsSchema,
+} from "./parser.ts";
 
 /** The module's name and version, which the composition root reads from `package.json`. */
 export type ModuleInfo = { module: string; version: string };
@@ -45,12 +51,17 @@ function optionsSchema(properties: Record<string, JsonSchema> = {}): JsonSchema 
 const REPORT_FIELDS = {
   checked_at: "when the last full check ran, as an ISO 8601 time",
   totals: "the number of repositories per status: fully_ready, ready, not_ready, check_failed, not_checked",
-  repositories: "per repository: id, status, profile, passed, total, checks (name, kind, passed), guidance_tokens, a reason when not read, and checked_at",
-  "repositories[].status": "fully ready, ready, not ready, check failed, or not checked: not ready when a required check fails, ready when only recommended checks fail, fully ready when every check passes",
-  "repositories[].profile": "code, infra, or config, from the repository's Charts tags; it decides which checks apply and their kinds",
+  repositories:
+    "per repository: id, status, profile, passed, total, checks (name, kind, passed), guidance_tokens, a reason when not read, and checked_at",
+  "repositories[].status":
+    "fully ready, ready, not ready, check failed, or not checked: not ready when a required check fails, ready when only recommended checks fail, fully ready when every check passes",
+  "repositories[].profile":
+    "code, infra, or config, from the repository's Charts tags; it decides which checks apply and their kinds",
   "repositories[].total": "the number of checks that apply in the profile; checks lists only those",
-  "repositories[].guidance_tokens": "the estimated startup guidance tokens, characters ÷ 4; null when the repository was not read",
-  "repositories[].checked_at": "when the row was checked, as an ISO 8601 time; a full check gives every row the report's checked_at",
+  "repositories[].guidance_tokens":
+    "the estimated startup guidance tokens, characters ÷ 4; null when the repository was not read",
+  "repositories[].checked_at":
+    "when the row was checked, as an ISO 8601 time; a full check gives every row the report's checked_at",
 };
 
 /** Every command, in help order. */
@@ -58,7 +69,8 @@ export const COMMANDS: CommandSpec[] = [
   {
     name: "check",
     usage: "[<id>] [--json]",
-    summary: "Checks the agent readiness of every repository in Charts and saves the report; with <id>, re-checks that repository and replaces only its row.",
+    summary:
+      "Checks the agent readiness of every repository in Charts and saves the report; with <id>, re-checks that repository and replaces only its row.",
     options: optionsSchema({ json: JSON_OPTION }),
     arguments: {
       id: "optional; a repository ID from Charts: checks only that repository, replaces its row and the row's checked_at in the saved report, and prints the row",
@@ -73,7 +85,8 @@ export const COMMANDS: CommandSpec[] = [
   {
     name: "suggest",
     usage: "<id> [--json]",
-    summary: "Re-checks one repository, updates its row in the saved report, and prints every failed check with its fix hint and the repository's facts.",
+    summary:
+      "Re-checks one repository, updates its row in the saved report, and prints every failed check with its fix hint and the repository's facts.",
     options: optionsSchema({ json: JSON_OPTION }),
     arguments: {
       id: "required; a repository ID from Charts: reads its default branch fresh, replaces its row and checked_at in the saved report when one is saved, and prints the suggestion",
@@ -90,14 +103,20 @@ export const COMMANDS: CommandSpec[] = [
         guidance_tokens: "the estimated startup guidance tokens; null when the repository was not read",
         checked_at: "when the repository was read, as an ISO 8601 time",
         reason: "only when the repository could not be read: why; missing and facts are then left out",
-        missing: "every failed check, required ones first: check, kind (required or recommended), path, hint, and details such as broken links or the commands found; empty when all pass",
-        "facts.guidance": "files: the root guidance files that exist and are not empty; adr_files: the number of files in docs/adr/; docs: the Markdown files directly under docs/",
-        "facts.scripts": "the script names from package.json, the target names from Makefile, and the recipe names from justfile, keyed by file; a missing source is left out",
-        "facts.languages": "top: the top five languages by file count, as language and files, without node_modules/, vendor/, dist/, build/, .git/, or files without an extension; partial: true when the tree was cut at 100,000 paths",
+        missing:
+          "every failed check, required ones first: check, kind (required or recommended), path, hint, and details such as broken links or the commands found; empty when all pass",
+        "facts.guidance":
+          "files: the root guidance files that exist and are not empty; adr_files: the number of files in docs/adr/; docs: the Markdown files directly under docs/",
+        "facts.scripts":
+          "the script names from package.json, the target names from Makefile, and the recipe names from justfile, keyed by file; a missing source is left out",
+        "facts.languages":
+          "top: the top five languages by file count, as language and files, without node_modules/, vendor/, dist/, build/, .git/, or files without an extension; partial: true when the tree was cut at 100,000 paths",
         "facts.profile": "the profile: code, infra, or config",
-        "facts.tokens": "the startup guidance tokens split into root, imports, nested, and skills, with total, budget, and ceiling",
+        "facts.tokens":
+          "the startup guidance tokens split into root, imports, nested, and skills, with total, budget, and ceiling",
         "facts.charts": "description, system, tags, and depends-on from charts show",
-        report_updated: "true when the saved report's row was replaced; false when no report is saved, which also prints a note",
+        report_updated:
+          "true when the saved report's row was replaced; false when no report is saved, which also prints a note",
       },
     },
     errors: ["usage", "external", "module-version-unsupported", "unknown-repository"],
@@ -105,7 +124,7 @@ export const COMMANDS: CommandSpec[] = [
   {
     name: "show",
     usage: "[--json]",
-    summary: "Prints the saved report without checking; with no saved report, a hint or {\"report\": null}.",
+    summary: 'Prints the saved report without checking; with no saved report, a hint or {"report": null}.',
     options: optionsSchema({ json: JSON_OPTION }),
     output: { type: "object", fields: { ...REPORT_FIELDS, report: "null when no report has been saved" } },
     errors: ["usage"],
@@ -113,9 +132,13 @@ export const COMMANDS: CommandSpec[] = [
   {
     name: "log",
     usage: "[--date <YYYY-MM-DD>] [--json]",
-    summary: "Prints the Lookout log of today, or of a kept earlier UTC day: one line per record; with --json, the stored lines.",
+    summary:
+      "Prints the Lookout log of today, or of a kept earlier UTC day: one line per record; with --json, the stored lines.",
     options: optionsSchema({
-      date: { type: "string", description: "a UTC day, YYYY-MM-DD, of the last 14 days that has a log file; the default is today" },
+      date: {
+        type: "string",
+        description: "a UTC day, YYYY-MM-DD, of the last 14 days that has a log file; the default is today",
+      },
       json: { type: "boolean", description: "print the stored JSON lines unchanged instead of readable lines" },
     }),
     output: {
@@ -126,7 +149,8 @@ export const COMMANDS: CommandSpec[] = [
         SeverityText: "with --json, per line: INFO, WARN, or ERROR, fixed per event name",
         SeverityNumber: "with --json, per line: 9 for INFO, 13 for WARN, 17 for ERROR",
         Body: "with --json, per line: the sentence of the event",
-        Attributes: "with --json, per line: event.name, lookout.command (check, suggest, or view), process.pid, repository.id for an event about one repository, and the event's own attributes",
+        Attributes:
+          "with --json, per line: event.name, lookout.command (check, suggest, or view), process.pid, repository.id for an event about one repository, and the event's own attributes",
       },
     },
     errors: ["usage"],
@@ -139,7 +163,9 @@ export const COMMANDS: CommandSpec[] = [
     options: optionsSchema({ json: { type: "boolean", description: "print errors as JSON" } }),
     output: {
       type: "object",
-      fields: { error: "the view prints nothing on standard output; with --json, an error as code, message, and details" },
+      fields: {
+        error: "the view prints nothing on standard output; with --json, an error as code, message, and details",
+      },
     },
     errors: ["usage", "no-terminal"],
   },
@@ -193,7 +219,8 @@ function describeText(description: Description): string {
   const lines = [`${description.module} ${description.version}`, "Commands:"];
   for (const command of description.commands) lines.push(`  ${usageLine(command)}`, `      ${command.summary}`);
   lines.push("Error codes:");
-  for (const error of description.errors) lines.push(`  ${error.code} (${error.category}, exit ${error.exit_code}): ${error.meaning}`);
+  for (const error of description.errors)
+    lines.push(`  ${error.code} (${error.category}, exit ${error.exit_code}): ${error.meaning}`);
   return `${lines.join("\n")}\n`;
 }
 
@@ -209,7 +236,8 @@ export const NO_REPORT_HINT = "No readiness report yet; run `lookout check`.";
 
 /** Prints the saved report as `check` prints it, or the empty-report form. Always exits 0. */
 function runShow(json: boolean, dependencies: CliDependencies, stdout: (text: string) => void): number {
-  const directory = dependencies.stateDirectory ?? defaultStateDirectory(dependencies.environment, dependencies.homeDirectory);
+  const directory =
+    dependencies.stateDirectory ?? defaultStateDirectory(dependencies.environment, dependencies.homeDirectory);
   const report = readReadiness(directory);
   if (report === undefined) stdout(json ? `${JSON.stringify({ report: null })}\n` : `${NO_REPORT_HINT}\n`);
   else stdout(json ? `${JSON.stringify(report)}\n` : table(report, dependencies.environment.NO_COLOR !== undefined));
@@ -228,7 +256,8 @@ function runLog(
   const json = booleanOption(options, "json");
   // A real calendar day is a rule the option's schema cannot express.
   if (date !== undefined && !isDate(date)) return fail("usage", `not a valid date: ${date}; use YYYY-MM-DD`);
-  const directory = dependencies.stateDirectory ?? defaultStateDirectory(dependencies.environment, dependencies.homeDirectory);
+  const directory =
+    dependencies.stateDirectory ?? defaultStateDirectory(dependencies.environment, dependencies.homeDirectory);
   const day = date ?? utcDate((dependencies.now ?? (() => new Date()))());
   const lines = readLogFile(directory, day);
   if (lines === undefined) return date === undefined ? 0 : fail("usage", `the Lookout log has no file for ${date}`);
@@ -253,7 +282,8 @@ async function runViewCommand(
 ): Promise<number> {
   const { runView } = await import("../view/app.ts");
   return runView({
-    stateDirectory: dependencies.stateDirectory ?? defaultStateDirectory(dependencies.environment, dependencies.homeDirectory),
+    stateDirectory:
+      dependencies.stateDirectory ?? defaultStateDirectory(dependencies.environment, dependencies.homeDirectory),
     environment: dependencies.environment,
     fail,
     log: log(),
@@ -261,7 +291,11 @@ async function runViewCommand(
 }
 
 export function helpText(): string {
-  return ["Usage: lookout <command> [--json]", "Commands:", ...COMMANDS.map((command) => `  ${usageLine(command)}`)].join("\n");
+  return [
+    "Usage: lookout <command> [--json]",
+    "Commands:",
+    ...COMMANDS.map((command) => `  ${usageLine(command)}`),
+  ].join("\n");
 }
 
 export type CliDependencies = {
@@ -310,14 +344,17 @@ export async function runCli(argv: string[], dependencies: CliDependencies): Pro
     return 0;
   }
   const logFor = (logCommand: LogCommand): Log =>
-    dependencies.log?.(logCommand) ?? createLog({
-      stateDirectory: dependencies.stateDirectory ?? defaultStateDirectory(dependencies.environment, dependencies.homeDirectory),
+    dependencies.log?.(logCommand) ??
+    createLog({
+      stateDirectory:
+        dependencies.stateDirectory ?? defaultStateDirectory(dependencies.environment, dependencies.homeDirectory),
       now: dependencies.now ?? (() => new Date()),
       pid: process.pid,
       command: logCommand,
     });
   const spec = COMMANDS.find(({ name }) => name === command);
-  if (spec === undefined) return fail("usage", `usage: lookout <${COMMANDS.map(({ name }) => name).join("|")}> [--json]`);
+  if (spec === undefined)
+    return fail("usage", `usage: lookout <${COMMANDS.map(({ name }) => name).join("|")}> [--json]`);
   const parsed = parseCommandArguments(spec, rest);
   if (!parsed.ok) return fail("usage", parsed.message);
   if (parsed.help) {
@@ -327,26 +364,32 @@ export async function runCli(argv: string[], dependencies: CliDependencies): Pro
   const { options, positionals } = parsed;
   const jsonOption = booleanOption(options, "json");
   if (command === "check") {
-    return runReadiness({ ...(positionals[0] === undefined ? {} : { id: positionals[0] }), json: jsonOption }, {
-      log: logFor("check"),
-      runner: dependencies.runner,
-      environment: dependencies.environment,
-      homeDirectory: dependencies.homeDirectory,
-      ...optionalReadinessDependencies(dependencies),
-      stdout,
-      stderr,
-    });
+    return runReadiness(
+      { ...(positionals[0] === undefined ? {} : { id: positionals[0] }), json: jsonOption },
+      {
+        log: logFor("check"),
+        runner: dependencies.runner,
+        environment: dependencies.environment,
+        homeDirectory: dependencies.homeDirectory,
+        ...optionalReadinessDependencies(dependencies),
+        stdout,
+        stderr,
+      },
+    );
   }
   if (command === "suggest") {
-    return runSuggest({ id: positionals[0]!, json: jsonOption }, {
-      log: logFor("suggest"),
-      runner: dependencies.runner,
-      environment: dependencies.environment,
-      homeDirectory: dependencies.homeDirectory,
-      ...optionalReadinessDependencies(dependencies),
-      stdout,
-      stderr,
-    });
+    return runSuggest(
+      { id: positionals[0]!, json: jsonOption },
+      {
+        log: logFor("suggest"),
+        runner: dependencies.runner,
+        environment: dependencies.environment,
+        homeDirectory: dependencies.homeDirectory,
+        ...optionalReadinessDependencies(dependencies),
+        stdout,
+        stderr,
+      },
+    );
   }
   if (command === "show") return runShow(jsonOption, dependencies, stdout);
   if (command === "log") return runLog(options, dependencies, stdout, stderr, fail);

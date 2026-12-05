@@ -55,7 +55,11 @@ function allMarks(marks: string): string {
 // The `code` checks with the given marks, in report order.
 function codeChecks(marks: string): ReadinessCheck[] {
   const full = allMarks(marks);
-  return CHECK_NAMES.map((name, index) => ({ name, kind: CHECK_MATRIX[name].code ?? "recommended", passed: full[index] === "1" }));
+  return CHECK_NAMES.map((name, index) => ({
+    name,
+    kind: CHECK_MATRIX[name].code ?? "recommended",
+    passed: full[index] === "1",
+  }));
 }
 
 export function exampleReport(checkedAt = new Date().toISOString()): ReadinessReport {
@@ -116,7 +120,7 @@ export function statusReport(checkedAt = new Date().toISOString()): ReadinessRep
   ];
   const repositories = rows.map(([id, status, marks]) => {
     const read = status !== "check failed" && status !== "not checked";
-    const checks = codeChecks(marks).map((check) => read ? check : { ...check, passed: false });
+    const checks = codeChecks(marks).map((check) => (read ? check : { ...check, passed: false }));
     return {
       id,
       status,

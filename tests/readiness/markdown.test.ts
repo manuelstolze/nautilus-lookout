@@ -1,13 +1,20 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { commands, imports, linkLines, relativeLinks, resolveTarget, skillFrontmatter } from "../../src/readiness/markdown.ts";
+import {
+  commands,
+  imports,
+  linkLines,
+  relativeLinks,
+  resolveTarget,
+  skillFrontmatter,
+} from "../../src/readiness/markdown.ts";
 
 describe("Markdown helpers", () => {
   test("find relative links and ignore schemes, pure anchors, and code", () => {
     const text = [
       "See [the docs](docs/missing.md) and [rules](./CONTRIBUTING.md#branches).",
       "Visit [site](https://example.test), write [mail](mailto:a@example.test), or jump [here](#top).",
-      "![logo](brand/logo.svg \"Logo\")",
+      '![logo](brand/logo.svg "Logo")',
       "`[not a link](inline.md)` and ``- [nor this](double.md): with a `tick` ``",
       "```",
       "[not a link](fenced.md)",
@@ -18,7 +25,9 @@ describe("Markdown helpers", () => {
   });
 
   test("keep the text of a line without its links", () => {
-    const [hinted, bare] = linkLines("- [CONTRIBUTING.md](CONTRIBUTING.md): read before committing\n[GLOSSARY.md](GLOSSARY.md)");
+    const [hinted, bare] = linkLines(
+      "- [CONTRIBUTING.md](CONTRIBUTING.md): read before committing\n[GLOSSARY.md](GLOSSARY.md)",
+    );
     assert.deepEqual(hinted?.targets, ["CONTRIBUTING.md"]);
     assert.match(hinted?.rest ?? "", /read before committing/);
     assert.deepEqual(bare?.targets, ["GLOSSARY.md"]);
@@ -58,14 +67,17 @@ describe("Markdown helpers", () => {
   });
 
   test("read a skill's name and description, plain, quoted, or as a block", () => {
-    assert.deepEqual(skillFrontmatter("---\nname: review\ndescription: \"Review a diff.\"\n---\nBody"), {
+    assert.deepEqual(skillFrontmatter('---\nname: review\ndescription: "Review a diff."\n---\nBody'), {
       name: "review",
       description: "Review a diff.",
     });
-    assert.deepEqual(skillFrontmatter("---\nname: plan\ndescription: >\n  Plan a change\n  in steps.\nother: x\n---\n"), {
-      name: "plan",
-      description: "Plan a change in steps.",
-    });
+    assert.deepEqual(
+      skillFrontmatter("---\nname: plan\ndescription: >\n  Plan a change\n  in steps.\nother: x\n---\n"),
+      {
+        name: "plan",
+        description: "Plan a change in steps.",
+      },
+    );
     assert.deepEqual(skillFrontmatter("---\nname: lonely\n---\n"), { name: "lonely", description: "" });
     assert.deepEqual(skillFrontmatter("no frontmatter"), { name: "", description: "" });
   });

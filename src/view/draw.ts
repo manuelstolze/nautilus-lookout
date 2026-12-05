@@ -85,14 +85,20 @@ const LIST_MIN_CONTENT = 8;
 
 // A text as one line, without control characters or runs of white space.
 function oneLine(text: string): string {
-  return text.replace(/\u001b\[[0-9;?]*[ -/]*[@-~]/g, "").replace(/[\u0000-\u001f\u007f-\u009f]/g, " ").replace(/\s+/g, " ").trim();
+  return text
+    .replace(/\u001b\[[0-9;?]*[ -/]*[@-~]/g, "")
+    .replace(/[\u0000-\u001f\u007f-\u009f]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
 }
 
 function statusLines(state: ViewState, width: number): string[] {
   const checking = state.check.status === "checking";
   const lines = checking
     ? [state.report ? "Checking agent readiness… showing the last result." : "Checking agent readiness…"]
-    : state.check.status === "error" ? [`Readiness check failed: ${oneLine(state.check.reason)}`] : [];
+    : state.check.status === "error"
+      ? [`Readiness check failed: ${oneLine(state.check.reason)}`]
+      : [];
   return lines.flatMap((line) => wrapPlain(line, width));
 }
 
@@ -115,7 +121,10 @@ function overviewLines(state: ViewState, width: number, perCheck: boolean, now: 
     const mark = state.statusFilter.includes(value) ? FILTER_MARK : "";
     return pillText(`${mark}${value} ${report.totals[TOTAL_KEY[value]]}`, STATUS_TONE[value], state.color);
   });
-  const checked = CHECKED_STATUSES.map((value) => ({ count: report.totals[TOTAL_KEY[value]], tone: STATUS_TONE[value] }));
+  const checked = CHECKED_STATUSES.map((value) => ({
+    count: report.totals[TOTAL_KEY[value]],
+    tone: STATUS_TONE[value],
+  }));
   const lines = [
     ...status,
     ...wrapItems("", pills, width, " "),
@@ -124,8 +133,13 @@ function overviewLines(state: ViewState, width: number, perCheck: boolean, now: 
   if (checked.some(({ count }) => count > 0)) lines.push(stackedBarText(checked, width, state.color));
   if (perCheck) {
     const counts = checkPassCounts(report);
-    for (const [kind, prefix] of [["required", "Required: "], ["recommended", "Recommended: "]] as const) {
-      const items = counts.filter((count) => count.kind === kind).map((count) => `${count.label} ${count.passed}/${count.total}`);
+    for (const [kind, prefix] of [
+      ["required", "Required: "],
+      ["recommended", "Recommended: "],
+    ] as const) {
+      const items = counts
+        .filter((count) => count.kind === kind)
+        .map((count) => `${count.label} ${count.passed}/${count.total}`);
       if (items.length > 0) lines.push(...wrapItems(prefix, items, width));
     }
   }
@@ -142,8 +156,13 @@ function checkMark(passed: boolean, kind: CheckKind, color: boolean): string {
 function rowText(repository: ReadinessRepository, width: number, color: boolean): string {
   const { icon, styles } = STATUS_ICON[repository.status];
   const marks = isChecked(repository)
-    ? `${repository.checks.filter((check) => check.kind === "required").map((check) => checkMark(check.passed, check.kind, color)).join("")} ${
-      repository.checks.filter((check) => check.kind === "recommended").map((check) => checkMark(check.passed, check.kind, color)).join("")}`
+    ? `${repository.checks
+        .filter((check) => check.kind === "required")
+        .map((check) => checkMark(check.passed, check.kind, color))
+        .join("")} ${repository.checks
+        .filter((check) => check.kind === "recommended")
+        .map((check) => checkMark(check.passed, check.kind, color))
+        .join("")}`
     : "";
   const marksWidth = marks ? visibleWidth(marks) + 1 : 0;
   const idWidth = Math.max(1, width - 2 - marksWidth);
@@ -178,9 +197,10 @@ function listLines(state: ViewState, width: number, height: number): string[] {
     body.push({ text: rowText(row.repository, rowWidth, state.color), id: row.repository.id });
   }
   const selectedAt = body.findIndex((line) => line.id === selected);
-  const start = height > 0 && body.length > height && selectedAt >= 0
-    ? Math.max(0, Math.min(selectedAt - Math.floor(height / 2), body.length - height))
-    : 0;
+  const start =
+    height > 0 && body.length > height && selectedAt >= 0
+      ? Math.max(0, Math.min(selectedAt - Math.floor(height / 2), body.length - height))
+      : 0;
   return body.slice(start, start + Math.max(0, height)).map((line) => {
     if (line.section) return sectionText(line.text, width, state.color);
     return line.id === undefined ? line.text : selectedRowText(line.text, width, line.id === selected, state.color);
@@ -208,17 +228,27 @@ export function detailLines(
     return lines;
   }
   const counts = kindCounts(repository);
-  lines.push(...wrapItems("", [
-    `Required ${counts.required.passed}/${counts.required.total}`,
-    `Recommended ${counts.recommended.passed}/${counts.recommended.total}`,
-  ], width));
-  for (const [kind, heading] of [["required", "Required"], ["recommended", "Recommended"]] as const) {
+  lines.push(
+    ...wrapItems(
+      "",
+      [
+        `Required ${counts.required.passed}/${counts.required.total}`,
+        `Recommended ${counts.recommended.passed}/${counts.recommended.total}`,
+      ],
+      width,
+    ),
+  );
+  for (const [kind, heading] of [
+    ["required", "Required"],
+    ["recommended", "Recommended"],
+  ] as const) {
     lines.push("", paint(heading, ["bold"], color));
     for (const check of repository.checks.filter((item) => item.kind === kind)) {
       const mark = check.passed ? paint("✓", ["success"], color) : paint("✗", ["danger"], color);
       lines.push(...wrapItems(`${mark} `, [check.name], width));
       const hint = check.passed ? undefined : fixHint(check.name);
-      if (hint) lines.push(...wrapPlain(hint, Math.max(1, width - 4)).map((line) => paint(`    ${line}`, ["subtext"], color)));
+      if (hint)
+        lines.push(...wrapPlain(hint, Math.max(1, width - 4)).map((line) => paint(`    ${line}`, ["subtext"], color)));
     }
   }
   const applied = new Set<string>(repository.checks.map((check) => check.name));
@@ -243,7 +273,8 @@ export function guidanceText(repository: Pick<ReadinessRepository, "profile" | "
 export type SurfaceView = { lines: string[]; width: number; height: number; tone: Token; padding: number };
 
 // The screen's surfaces, side by side in a row or stacked in a column.
-export type LayoutView = SurfaceView | { direction: "row" | "column"; width: number; height: number; children: LayoutView[] };
+export type LayoutView =
+  SurfaceView | { direction: "row" | "column"; width: number; height: number; children: LayoutView[] };
 
 // The readiness view: the overview above the list, with the detail beside
 // the list from 100 columns; or, below 100 columns, the detail alone once
@@ -261,7 +292,8 @@ export type ReadinessView = {
 // when the fix key works.
 const CHECK_HELP = "s check · c re-check";
 const FIX_HELP = " · f fix";
-const listHelp = (single: boolean, fix: string) => `↑↓ j/k select · ${single ? "Enter detail · " : ""}${CHECK_HELP}${fix} · 1-5 0 status · / filter`;
+const listHelp = (single: boolean, fix: string) =>
+  `↑↓ j/k select · ${single ? "Enter detail · " : ""}${CHECK_HELP}${fix} · 1-5 0 status · / filter`;
 const detailHelp = (fix: string) => `↑↓ j/k scroll · ${CHECK_HELP}${fix}`;
 const EDITING_HELP = "type an ID · Backspace delete · Enter keep";
 
@@ -280,7 +312,9 @@ function statusBar(state: ViewState, keys: string, action: string, now: Date): s
   }
   const left = `${checking}${state.fixRunning ? "opening specify session… · " : ""}${keys}`;
   const pills = [
-    ...(state.statusFilter.length > 0 ? [pillText(`status: ${state.statusFilter.join(", ")}`, "info", state.color)] : []),
+    ...(state.statusFilter.length > 0
+      ? [pillText(`status: ${state.statusFilter.join(", ")}`, "info", state.color)]
+      : []),
     ...(state.textFilter ? [pillText(`id: ${state.textFilter}`, "info", state.color)] : []),
   ];
   return statusBarText({ keys: left, action, pills, width: state.width, color: state.color });
@@ -296,7 +330,13 @@ export function readinessView(state: ViewState, now = new Date()): ReadinessView
     const contentHeight = Math.max(0, area - 1);
     const start = Math.min(state.detailScroll, Math.max(0, lines.length - contentHeight));
     const heading = headingText(repository?.id ?? "Repository", "only", state.color);
-    const detail: SurfaceView = { lines: [heading, ...lines.slice(start, start + contentHeight)], width, height: area, tone: "base", padding: 1 };
+    const detail: SurfaceView = {
+      lines: [heading, ...lines.slice(start, start + contentHeight)],
+      width,
+      height: area,
+      tone: "base",
+      padding: 1,
+    };
     return {
       detailOpen: true,
       overview: NO_SURFACE,
@@ -319,7 +359,12 @@ export function readinessView(state: ViewState, now = new Date()): ReadinessView
     tone: "surface1",
     padding: 1,
   };
-  const listHeading = fillLine(` ${headingText(listTitle(state), split ? "focused" : "only", state.color)}`, left, "surface0", state.color);
+  const listHeading = fillLine(
+    ` ${headingText(listTitle(state), split ? "focused" : "only", state.color)}`,
+    left,
+    "surface0",
+    state.color,
+  );
   const list: SurfaceView = {
     lines: [listHeading, ...listLines(state, left, Math.max(0, rest - 1))],
     width: left,
@@ -329,15 +374,15 @@ export function readinessView(state: ViewState, now = new Date()): ReadinessView
   };
   const detail: SurfaceView = split
     ? {
-      lines: [
-        headingText(repository?.id ?? "Repository", "unfocused", state.color),
-        ...detailLines(repository, state.report, Math.max(1, width - left - 2), state.color, now),
-      ],
-      width: width - left,
-      height: rest,
-      tone: "base",
-      padding: 1,
-    }
+        lines: [
+          headingText(repository?.id ?? "Repository", "unfocused", state.color),
+          ...detailLines(repository, state.report, Math.max(1, width - left - 2), state.color, now),
+        ],
+        width: width - left,
+        height: rest,
+        tone: "base",
+        padding: 1,
+      }
     : NO_SURFACE;
   const help = state.textEditing
     ? statusBar(state, EDITING_HELP, "Esc clear", now)

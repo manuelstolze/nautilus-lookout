@@ -17,7 +17,10 @@ export const ERROR_CODES = {
   external: { category: "external", meaning: "Charts is not available, or Charts, Git, or the state folder failed" },
   "module-version-unsupported": { category: "external", meaning: "the Charts version is outside the supported range" },
   "unsupported-runtime": { category: "external", meaning: "the Node.js runtime is not supported" },
-  "unknown-repository": { category: "not-found", meaning: "Charts lists no repository with the ID given to check or suggest" },
+  "unknown-repository": {
+    category: "not-found",
+    meaning: "Charts lists no repository with the ID given to check or suggest",
+  },
   "no-report": { category: "not-found", meaning: "no readiness report is saved yet; run lookout check first" },
   "no-terminal": { category: "refused", meaning: "lookout view needs an interactive terminal on stdin and stdout" },
 } as const satisfies Record<string, { category: ErrorCategory; meaning: string }>;

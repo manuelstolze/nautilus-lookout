@@ -49,14 +49,16 @@ export type SuggestOutput = {
 /** Every failed check of a read row, required ones first, each with its path, fix hint, and what the check found. */
 export function missingChecks(row: ReadinessRepository, evaluation?: Evaluation): MissingCheck[] {
   const failed = row.checks.filter((check) => !check.passed);
-  return [...failed.filter((check) => check.kind === "required"), ...failed.filter((check) => check.kind === "recommended")]
-    .map(({ name, kind }) => ({
-      check: name,
-      kind,
-      path: isCheckName(name) ? CHECK_PATHS[name] : name,
-      hint: fixHint(name) ?? "",
-      details: evaluation?.checks.find((check) => check.name === name)?.details ?? [],
-    }));
+  return [
+    ...failed.filter((check) => check.kind === "required"),
+    ...failed.filter((check) => check.kind === "recommended"),
+  ].map(({ name, kind }) => ({
+    check: name,
+    kind,
+    path: isCheckName(name) ? CHECK_PATHS[name] : name,
+    hint: fixHint(name) ?? "",
+    details: evaluation?.checks.find((check) => check.name === name)?.details ?? [],
+  }));
 }
 
 function read(row: ReadinessRepository): boolean {
@@ -122,8 +124,8 @@ export function suggestionText(output: SuggestOutput): string {
       "",
       "Facts:",
       `Guidance: ${list(guidance.files)}; ADR files: ${guidance.adr_files}; docs: ${list(guidance.docs)}`,
-      `Guidance tokens: ${tokens.total} of ${tokens.budget} budget, ${tokens.ceiling} ceiling;`
-        + ` root ${tokens.root}, imports ${tokens.imports}, nested ${tokens.nested}, skills ${tokens.skills}`,
+      `Guidance tokens: ${tokens.total} of ${tokens.budget} budget, ${tokens.ceiling} ceiling;` +
+        ` root ${tokens.root}, imports ${tokens.imports}, nested ${tokens.nested}, skills ${tokens.skills}`,
       `Scripts: ${sources.length === 0 ? "none" : sources.join("; ")}`,
       `Languages: ${list(counts)}${languages.partial ? " (partial)" : ""}`,
       `Charts: system ${value(charts.system)}; tags ${value(charts.tags)}; depends on ${value(charts["depends-on"])}`,
@@ -181,15 +183,19 @@ export async function runSuggest(input: SuggestInput, dependencies: ReadinessDep
       return fail("unknown-repository", `Charts does not list a repository with the ID ${id}`, { id });
     }
     const { row, evaluation, inspected } = await checkRepository({ ...lookup.entry, id }, dependencies, treeFacts);
-    const directory = dependencies.stateDirectory ?? defaultStateDirectory(dependencies.environment, dependencies.homeDirectory);
+    const directory =
+      dependencies.stateDirectory ?? defaultStateDirectory(dependencies.environment, dependencies.homeDirectory);
     const saved = readReadiness(directory);
     if (saved !== undefined) writeReadiness(directory, replaceRow(saved, row));
-    const facts = inspected === undefined || evaluation === undefined ? undefined : {
-      ...inspected,
-      profile: row.profile,
-      tokens: { ...evaluation.guidance, ...GUIDANCE_LIMITS[row.profile] },
-      charts: chartsFacts(lookup.entry),
-    };
+    const facts =
+      inspected === undefined || evaluation === undefined
+        ? undefined
+        : {
+            ...inspected,
+            profile: row.profile,
+            tokens: { ...evaluation.guidance, ...GUIDANCE_LIMITS[row.profile] },
+            charts: chartsFacts(lookup.entry),
+          };
     const output = suggestion(row, facts, saved !== undefined, evaluation);
     log.write("lookout.suggest.completed", `Suggested fixes for ${id}`, {
       "repository.id": id,
