@@ -13,9 +13,6 @@ type SourceFile = { path: string; text: string };
 const BOUNDARY_FILES: readonly string[] = [
   "src/adapters/processes.ts",
   "src/readiness/readers.ts",
-  // The view still starts its children here until it gets a process port.
-  "src/view/check.ts",
-  "src/view/fix.ts",
 ];
 const BOUNDARY_SKILL = ".agents/skills/engineering/testing-boundaries/SKILL.md";
 

@@ -16,13 +16,14 @@ import { dirname, resolve } from "node:path";
 import { emitKeypressEvents } from "node:readline";
 import { fileURLToPath } from "node:url";
 import type { Instance } from "ink";
+import { runCommand, startProcess } from "../adapters/processes.ts";
 import { noopLog, type Log } from "../log/writer.ts";
 import { errorExitCode } from "../readiness/errors.ts";
 import { readReadiness, type ReadinessReport } from "../readiness/readiness-file.ts";
 import type { Environment, ModuleLocation } from "../readiness/types.ts";
 import { supportedBridge } from "../readiness/versions.ts";
 import { createCheckController, type CheckControllerOptions } from "./check.ts";
-import { createFixController, runCommand, type FixController, type FixControllerOptions, type FixResult } from "./fix.ts";
+import { createFixController, type FixController, type FixControllerOptions, type FixResult } from "./fix.ts";
 import {
   applyRefresh,
   clampDetailScroll,
@@ -51,12 +52,14 @@ export type ViewOptions = {
   // Prints an error as the command line does and returns the exit code.
   fail: (code: "no-terminal" | "external", message: string) => number;
   readReport?: () => ReadinessReport | undefined;
-  check?: CheckControllerOptions;
+  // The check child's command, process port, and kill, for tests; by default
+  // this Lookout's own command, started through the real process port.
+  check?: Partial<CheckControllerOptions>;
   // Finds a supported `bridge` once when the view starts; without one the
   // fix key is hidden and does nothing.
   bridge?: () => Promise<ModuleLocation | undefined>;
-  // The fix child's spawn and kill, for tests; the command comes from bridge.
-  fix?: Omit<FixControllerOptions, "command" | "prefix">;
+  // The fix child's process port and kill, for tests; the command comes from bridge.
+  fix?: Partial<Omit<FixControllerOptions, "command" | "prefix">>;
   // The Lookout log for the view's failed children and opened sessions.
   log?: Log;
   // Called with every state the view draws, for tests.
@@ -85,6 +88,7 @@ export async function runView(options: ViewOptions): Promise<number> {
   const readReport = options.readReport ?? (() => readReadiness(options.stateDirectory));
   const log = options.log ?? noopLog;
   const check = createCheckController({
+    spawn: startProcess,
     ...(options.check ?? { command: process.execPath, prefix: [LOOKOUT_BIN] }),
     onFailure: (failure) => {
       log.write("lookout.view.check.failed", `The check child failed: ${failure.error ?? failure.stderr.trim().split(/\r?\n/).filter(Boolean).at(-1) ?? "no output"}`, {
@@ -321,6 +325,7 @@ export async function runView(options: ViewOptions): Promise<number> {
       void findBridge().then((location) => {
         if (!location || finished || stopping) return;
         fix = createFixController({
+          spawn: startProcess,
           ...options.fix,
           command: location.command,
           prefix: location.args,

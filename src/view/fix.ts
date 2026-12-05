@@ -5,9 +5,8 @@
 // first line of its standard error. On close, stop sends SIGTERM and waits
 // until the child has exited, as the check child's controller does.
 
-import { execFile, spawn as nodeSpawn } from "node:child_process";
-import type { CommandResult } from "../readiness/types.ts";
-import type { CheckChild, CheckSpawnOptions } from "./check.ts";
+import type { ProcessStarter } from "../adapters/processes.ts";
+import type { CheckChild } from "./check.ts";
 
 // What a fix run ended with: the space where the session opened, the reason
 // it failed, or stopped because the view closed.
@@ -31,7 +30,8 @@ export type FixControllerOptions = {
   // path of bin/bridge.js when NAUTILUS_BRIDGE names a checkout.
   command?: string;
   prefix?: string[];
-  spawn?: (command: string, args: string[], options: CheckSpawnOptions) => CheckChild;
+  // The process port that starts the child.
+  spawn: ProcessStarter;
   kill?: (child: CheckChild, signal: "SIGTERM") => void;
   // Called once for each fix run that failed; not for one stopped on close.
   onFailure?: (failure: FixFailure) => void;
@@ -46,14 +46,9 @@ export type FixController = {
 };
 
 const MAX_OUTPUT = 64 * 1024;
-const VERSION_TIMEOUT_MS = 10_000;
 
 export function fixArgs(id: string): string[] {
   return ["specify", id, "--readiness", "--json"];
-}
-
-function defaultSpawn(command: string, args: string[], options: CheckSpawnOptions): CheckChild {
-  return nodeSpawn(command, args, options) as CheckChild;
 }
 
 function errorMessage(error: unknown): string {
@@ -80,10 +75,10 @@ function jsonErrorMessage(stdout: string): string | undefined {
   return typeof error?.message === "string" && error.message ? error.message : undefined;
 }
 
-export function createFixController(options: FixControllerOptions = {}): FixController {
+export function createFixController(options: FixControllerOptions): FixController {
   const command = options.command ?? "bridge";
   const prefix = options.prefix ?? [];
-  const spawn = options.spawn ?? defaultSpawn;
+  const spawn = options.spawn;
   const kill = options.kill ?? ((child, signal) => { child.kill(signal); });
   let child: CheckChild | undefined;
   let exited = true;
@@ -144,15 +139,4 @@ export function createFixController(options: FixControllerOptions = {}): FixCont
       await completion;
     },
   };
-}
-
-// Runs a command without a shell and gives its exit code and output, for
-// `bridge --version --json` when the view starts.
-export function runCommand(command: string, args: string[]): Promise<CommandResult> {
-  return new Promise((resolve) => {
-    execFile(command, args, { encoding: "utf8", timeout: VERSION_TIMEOUT_MS }, (error, stdout, stderr) => {
-      const code = error ? (typeof error.code === "number" ? error.code : 1) : 0;
-      resolve({ code, stdout: stdout ?? "", stderr: stderr ?? "" });
-    });
-  });
 }

@@ -3,7 +3,6 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { CheckChild } from "../../src/view/check.ts";
 import { createFixController } from "../../src/view/fix.ts";
 import { FakeChild } from "./fake-child.ts";
 
@@ -15,7 +14,7 @@ function controller(children: FakeChild[], calls: Array<{ command: string; args:
       calls.push({ command, args });
       const child = new FakeChild();
       children.push(child);
-      return child as unknown as CheckChild;
+      return child;
     },
   });
 }
@@ -81,7 +80,7 @@ test("onFailure gets the whole stderr and the exit code of a failed run, and not
     spawn: () => {
       const child = new FakeChild();
       children.push(child);
-      return child as unknown as CheckChild;
+      return child;
     },
     onFailure: (failure) => failures.push(failure),
   });

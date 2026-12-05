@@ -4,20 +4,11 @@
 // waits until the child has exited. Ported from the Bridge viewer's
 // readiness-check.ts.
 
-import { spawn as nodeSpawn } from "node:child_process";
+import type { ProcessHandle, ProcessOptions, ProcessStarter } from "../adapters/processes.ts";
 import type { CheckState } from "./model.ts";
 
-type Stream = { on(event: "data", listener: (chunk: Buffer | string) => void): unknown } | null;
-
-export type CheckChild = {
-  stdout: Stream;
-  stderr: Stream;
-  once(event: "exit", listener: (code: number | null, signal: NodeJS.Signals | null) => void): unknown;
-  once(event: "error", listener: (error: Error) => void): unknown;
-  kill(signal: "SIGTERM"): boolean;
-};
-
-export type CheckSpawnOptions = { stdio: ["ignore", "pipe", "pipe"] };
+export type CheckChild = ProcessHandle;
+export type CheckSpawnOptions = ProcessOptions;
 // How a check child failed, for the Lookout log: the whole standard error the
 // view kept, with the exit code or signal. The notice shows only the last line.
 export type CheckFailure = {
@@ -32,7 +23,8 @@ export type CheckControllerOptions = {
   // path of bin/lookout.js when the command is Node.
   command?: string;
   prefix?: string[];
-  spawn?: (command: string, args: string[], options: CheckSpawnOptions) => CheckChild;
+  // The process port that starts the child.
+  spawn: ProcessStarter;
   kill?: (child: CheckChild, signal: "SIGTERM") => void;
   // Called once for each child that failed; not for one stopped on close.
   onFailure?: (failure: CheckFailure) => void;
@@ -46,10 +38,6 @@ export type CheckController = {
 };
 
 const MAX_OUTPUT = 64 * 1024;
-
-function defaultSpawn(command: string, args: string[], options: CheckSpawnOptions): CheckChild {
-  return nodeSpawn(command, args, options) as CheckChild;
-}
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -69,10 +57,10 @@ export function checkArgs(id?: string): string[] {
   return id === undefined ? ["check", "--json"] : ["check", id, "--json"];
 }
 
-export function createCheckController(options: CheckControllerOptions = {}): CheckController {
+export function createCheckController(options: CheckControllerOptions): CheckController {
   const command = options.command ?? "lookout";
   const prefix = options.prefix ?? [];
-  const spawn = options.spawn ?? defaultSpawn;
+  const spawn = options.spawn;
   const kill = options.kill ?? ((child, signal) => { child.kill(signal); });
   let currentState: CheckState = { status: "idle" };
   let child: CheckChild | undefined;

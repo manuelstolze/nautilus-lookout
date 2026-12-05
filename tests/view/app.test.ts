@@ -10,7 +10,6 @@ import { join, resolve } from "node:path";
 import { describe, test } from "node:test";
 import { writeReadiness, type ReadinessReport } from "../../src/readiness/readiness-file.ts";
 import type { ModuleLocation } from "../../src/readiness/types.ts";
-import type { CheckChild } from "../../src/view/check.ts";
 import { runView, type ViewOptions } from "../../src/view/app.ts";
 import type { ViewState } from "../../src/view/model.ts";
 import { FakeChild } from "./fake-child.ts";
@@ -130,7 +129,7 @@ describe("lookout view in a terminal", () => {
       const calls: string[][] = [];
       const result = await runInTerminal({
         stateDirectory: directory,
-        check: { command: "lookout", spawn: (_command, args) => { calls.push(args); return child as unknown as CheckChild; } },
+        check: { command: "lookout", spawn: (_command, args) => { calls.push(args); return child; } },
       }, async (press, states) => {
         press("s");
         await wait(20);
@@ -160,7 +159,7 @@ describe("lookout view in a terminal", () => {
       const calls: string[][] = [];
       const result = await runInTerminal({
         stateDirectory: directory,
-        check: { command: "lookout", spawn: (_command, args) => { calls.push(args); return child as unknown as CheckChild; } },
+        check: { command: "lookout", spawn: (_command, args) => { calls.push(args); return child; } },
       }, async (press, states) => {
         press("3");
         press("c");
@@ -183,7 +182,7 @@ describe("lookout view in a terminal", () => {
       const child = new FakeChild();
       const result = await runInTerminal({
         stateDirectory: directory,
-        check: { spawn: () => child as unknown as CheckChild },
+        check: { spawn: () => child },
       }, async (press, states) => {
         press("s");
         await wait(20);
@@ -205,7 +204,7 @@ describe("lookout view in a terminal", () => {
       let exited = false;
       const result = await runInTerminal({
         stateDirectory: directory,
-        check: { spawn: () => child as unknown as CheckChild },
+        check: { spawn: () => child },
       }, async (press) => {
         press("s");
         await wait(20);
@@ -239,7 +238,7 @@ describe("the view's log records", () => {
       const result = await runInTerminal({
         stateDirectory: directory,
         log,
-        check: { spawn: () => child as unknown as CheckChild },
+        check: { spawn: () => child },
       }, async (press, states) => {
         press("s");
         await wait(20);
@@ -267,7 +266,7 @@ describe("the view's log records", () => {
         stateDirectory: directory,
         log,
         bridge: async () => BRIDGE,
-        fix: { spawn: () => { const child = new FakeChild(); children.push(child); return child as unknown as CheckChild; } },
+        fix: { spawn: () => { const child = new FakeChild(); children.push(child); return child; } },
       }, async (press) => {
         await wait(20);
         press("2");
@@ -300,8 +299,8 @@ describe("the view's log records", () => {
         stateDirectory: directory,
         log,
         bridge: async () => BRIDGE,
-        check: { spawn: () => checkChild as unknown as CheckChild },
-        fix: { spawn: () => fixChild as unknown as CheckChild },
+        check: { spawn: () => checkChild },
+        fix: { spawn: () => fixChild },
       }, async (press) => {
         await wait(20);
         press("2");
@@ -331,8 +330,8 @@ describe("the fix key in a terminal", () => {
       const result = await runInTerminal({
         stateDirectory: directory,
         bridge: async () => BRIDGE,
-        check: { command: "lookout", spawn: (_command, args) => { checkCalls.push(args); return checkChild as unknown as CheckChild; } },
-        fix: { spawn: (command, args) => { fixCalls.push([command, args]); return fixChild as unknown as CheckChild; } },
+        check: { command: "lookout", spawn: (_command, args) => { checkCalls.push(args); return checkChild; } },
+        fix: { spawn: (command, args) => { fixCalls.push([command, args]); return fixChild; } },
       }, async (press, states) => {
         await wait(20);
         assert.equal(states.at(-1)?.fixAvailable, true);
@@ -366,7 +365,7 @@ describe("the fix key in a terminal", () => {
       const result = await runInTerminal({
         stateDirectory: directory,
         bridge: async () => BRIDGE,
-        fix: { spawn: () => { const child = new FakeChild(); children.push(child); return child as unknown as CheckChild; } },
+        fix: { spawn: () => { const child = new FakeChild(); children.push(child); return child; } },
       }, async (press, states) => {
         await wait(20);
         press("2");
@@ -396,7 +395,7 @@ describe("the fix key in a terminal", () => {
       const result = await runInTerminal({
         stateDirectory: directory,
         bridge: async () => BRIDGE,
-        fix: { spawn: () => child as unknown as CheckChild },
+        fix: { spawn: () => child },
       }, async (press, states) => {
         await wait(20);
         press("2");
@@ -425,8 +424,8 @@ describe("the fix key in a terminal", () => {
       const result = await runInTerminal({
         stateDirectory: directory,
         bridge: async () => BRIDGE,
-        check: { spawn: () => checkChild as unknown as CheckChild },
-        fix: { spawn: () => fixChild as unknown as CheckChild },
+        check: { spawn: () => checkChild },
+        fix: { spawn: () => fixChild },
       }, async (press) => {
         await wait(20);
         press("2");
@@ -455,7 +454,7 @@ describe("the fix key in a terminal", () => {
       let spawned = false;
       const result = await runInTerminal({
         stateDirectory: directory,
-        fix: { spawn: () => { spawned = true; return new FakeChild() as unknown as CheckChild; } },
+        fix: { spawn: () => { spawned = true; return new FakeChild(); } },
       }, async (press, states) => {
         await wait(20);
         press("2");
