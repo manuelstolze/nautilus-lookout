@@ -62,6 +62,7 @@ export async function checkModuleVersion(
   try {
     result = await moduleTransport(run)(location, ["--version"]);
   } catch {
+    // Any failure to start the module means its version cannot be read.
     return { supported: false, reason: `version could not be read; supported range is ${range}` };
   }
   const version = result.code === 0 ? moduleVersion(result.stdout, module) : undefined;

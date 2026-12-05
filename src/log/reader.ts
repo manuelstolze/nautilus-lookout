@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { isMissingFile } from "../adapters/files.ts";
 import { logFileName } from "./writer.ts";
 
 const EVENT_PREFIX = "lookout.";
@@ -11,12 +12,13 @@ export function isDate(text: string): boolean {
   return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === text;
 }
 
-/** The lines of one day's file, or undefined when there is no readable file. */
+/** The lines of one day's file, or undefined when there is no file; other read errors are thrown. */
 export function readLogFile(stateDirectory: string, date: string): string[] | undefined {
   try {
     return readFileSync(join(stateDirectory, logFileName(date)), "utf8").split("\n");
-  } catch {
-    return undefined;
+  } catch (error) {
+    if (isMissingFile(error)) return undefined;
+    throw error;
   }
 }
 

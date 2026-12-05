@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { isMissingFile } from "../adapters/files.ts";
 import { CHECK_NAMES, isProfile, type CheckName, type Profile } from "./profiles.ts";
 
 export type CheckKind = "required" | "recommended";
@@ -109,11 +110,14 @@ export function parseReadiness(text: string): ReadinessReport | undefined {
 }
 
 export function readReadiness(directory: string): ReadinessReport | undefined {
+  let text: string;
   try {
-    return parseReadiness(readFileSync(readinessPath(directory), "utf8"));
-  } catch {
-    return undefined;
+    text = readFileSync(readinessPath(directory), "utf8");
+  } catch (error) {
+    if (isMissingFile(error)) return undefined;
+    throw error;
   }
+  return parseReadiness(text);
 }
 
 export function writeReadiness(directory: string, report: ReadinessReport): void {

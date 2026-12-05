@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -100,4 +100,14 @@ test("readiness keeps each row's own checked_at and rejects an invalid one", () 
   assert.equal(parseReadiness(JSON.stringify(mixed))?.repositories[0]?.checked_at, "2026-11-24T08:00:00.000Z");
   const invalid = { ...current, repositories: [{ ...current.repositories[0], checked_at: "yesterday" }] };
   assert.equal(parseReadiness(JSON.stringify(invalid)), undefined);
+});
+
+test("readiness rethrows a read error other than a missing file", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "lookout-readiness-file-test-"));
+  try {
+    await mkdir(readinessPath(directory));
+    assert.throws(() => readReadiness(directory), { code: "EISDIR" });
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
 });

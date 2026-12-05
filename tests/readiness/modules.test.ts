@@ -3,7 +3,7 @@
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -82,4 +82,16 @@ test("NAUTILUS_BRIDGE names a checkout that overrides bridge on PATH", () => wit
   const missing = locateBridge({ PATH: onPath, NAUTILUS_BRIDGE: join(directory, "none") }, directory);
   assert.deepEqual([missing.available, missing.overridden], [false, true]);
   assert.equal(await bridgeFor({ PATH: onPath, NAUTILUS_BRIDGE: join(directory, "none") }, directory), undefined);
+}));
+
+test("a file-system error other than a missing file is thrown, not read as no bridge", () => withFolder((directory) => {
+  const onPath = join(directory, "path");
+  mkdirSync(onPath);
+  symlinkSync("bridge", join(onPath, "bridge"));
+  assert.throws(() => locateBridge({ PATH: onPath }, directory), { code: "ELOOP" });
+
+  const checkout = join(directory, "checkout");
+  mkdirSync(join(checkout, "bin"), { recursive: true });
+  symlinkSync("bridge.js", join(checkout, "bin", "bridge.js"));
+  assert.throws(() => locateBridge({ PATH: "", NAUTILUS_BRIDGE: checkout }, directory), { code: "ELOOP" });
 }));
