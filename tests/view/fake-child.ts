@@ -22,15 +22,48 @@ export class FakeChild extends EventEmitter implements ProcessHandle {
 
 export type StartCall = { command: string; args: string[]; options: ProcessOptions };
 
-// The fake port: each start records its call and gives a new FakeChild.
+// What a scripted fake command does once it starts: write its output and
+// exit, or wait until SIGTERM ends it.
+export type FakeProgram = { stdout: string; stderr: string; code: number } | { waitForSignal: true };
+
+// The fake port: each start records its call and gives a new FakeChild. The
+// test ends a child by hand, unless `programs` scripts its command; a
+// command named in `missing` fails to start, as one not on PATH does.
 export class FakeProcesses {
   readonly calls: StartCall[] = [];
   readonly children: FakeChild[] = [];
+
+  private readonly programs: Readonly<Record<string, FakeProgram>>;
+  private readonly missing: readonly string[];
+
+  constructor(programs: Readonly<Record<string, FakeProgram>> = {}, missing: readonly string[] = []) {
+    this.programs = programs;
+    this.missing = missing;
+  }
 
   readonly start: ProcessStarter = (command, args, options) => {
     this.calls.push({ command, args, options });
     const child = new FakeChild();
     this.children.push(child);
+    const program = this.programs[command];
+    if (program && "waitForSignal" in program) {
+      child.kill = (signal) => {
+        child.killCalls.push(signal);
+        setImmediate(() => child.exit(null, signal));
+        return true;
+      };
+    }
+    // Like a real process, a scripted one reports only after the caller has
+    // attached its listeners.
+    setImmediate(() => {
+      if (this.missing.includes(command)) {
+        child.emit("error", Object.assign(new Error(`spawn ${command} ENOENT`), { code: "ENOENT" }));
+      } else if (program && !("waitForSignal" in program)) {
+        if (program.stdout) child.stdout.emit("data", Buffer.from(program.stdout));
+        if (program.stderr) child.stderr.emit("data", Buffer.from(program.stderr));
+        child.exit(program.code);
+      }
+    });
     return child;
   };
 }

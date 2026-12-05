@@ -16,7 +16,8 @@ export type ReaderDependencies = {
   environment?: NodeJS.ProcessEnv;
 };
 
-function runCommand(command: string, args: string[], options: GitOptions): Promise<CommandResult> {
+/** The real Git runner: runs Git without a shell, ending it with SIGTERM, then SIGKILL, after the timeout. */
+export function runGit(command: string, args: string[], options: GitOptions): Promise<CommandResult> {
   return new Promise((resolve) => {
     let stdout = "";
     let stderr = "";
@@ -186,7 +187,7 @@ async function readRepositoryUntimed<T>(
   dependencies: ReaderDependencies,
   inspect: Inspect<T>,
 ): Promise<InspectedRead<T>> {
-  const git = dependencies.git ?? runCommand;
+  const git = dependencies.git ?? runGit;
   const environment = gitEnvironment(dependencies.environment ?? process.env);
   const remote = typeof entry.remote === "string" && entry.remote.trim() ? entry.remote.trim() : undefined;
 
