@@ -1,6 +1,6 @@
 import { ChartCommandError, listCharts, showChart } from "./charts.ts";
-import { errorExitCode, errorOutput, lookoutError } from "./errors.ts";
-import type { LookoutError } from "./errors.ts";
+import { errorExitCode, errorOutput, lookoutError, reportedCode } from "./errors.ts";
+import type { ErrorCode, ForwardedError, LookoutError } from "./errors.ts";
 import {
   readReadiness,
   writeReadiness,
@@ -129,7 +129,7 @@ export function elapsedMs(started: number): number {
   return Math.round(performance.now() - started);
 }
 
-export type Fail = (code: string, message: string, details?: Record<string, unknown>) => number;
+export type Fail = (code: ErrorCode, message: string, details?: Record<string, unknown>) => number;
 
 /**
  * `lookout check [<id>] [--json]`: checks every repository in Charts and saves the report,
@@ -142,11 +142,12 @@ export async function runReadiness(args: string[], dependencies: ReadinessDepend
   const stderr = dependencies.stderr ?? ((text: string) => void process.stderr.write(text));
   const json = args.includes("--json");
   const ids = args.filter((argument) => !argument.startsWith("-"));
-  const fail: Fail = (code, message, details = {}) => {
-    const error = lookoutError(code, message, details);
-    if (code !== "usage") {
+  // Reports an error; the log keeps a forwarded code as the module gave it.
+  const report = (error: LookoutError, logCode: string): number => {
+    const { message } = error;
+    if (logCode !== "usage") {
       log.write("lookout.check.failed", message, {
-        "error.code": code,
+        "error.code": logCode,
         duration_ms: elapsedMs(started),
         ...(ids[0] === undefined ? {} : { "repository.id": ids[0] }),
       });
@@ -156,6 +157,9 @@ export async function runReadiness(args: string[], dependencies: ReadinessDepend
     else stderr(`${message}\n`);
     return errorExitCode(error.code);
   };
+  const fail: Fail = (code, message, details = {}) => report(lookoutError(code, message, details), code);
+  const forward = (failure: ForwardedError, message: string): number =>
+    report(lookoutError(reportedCode(failure.code), message, failure.details), failure.code);
   if (args.includes("--help") || args.includes("-h")) {
     stdout(`${usage()}\n`);
     return 0;
@@ -200,7 +204,7 @@ export async function runReadiness(args: string[], dependencies: ReadinessDepend
     stdout(json ? `${JSON.stringify(report)}\n` : table(report, dependencies.environment.NO_COLOR !== undefined));
     return 0;
   } catch (error) {
-    if (error instanceof ChartCommandError) return fail(error.failure.code, error.message, error.failure.details);
+    if (error instanceof ChartCommandError) return forward(error.failure, error.message);
     return fail("external", error instanceof Error ? error.message : String(error));
   }
 }

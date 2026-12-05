@@ -2,6 +2,7 @@ import { accessSync, constants, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { delimiter, join, resolve } from "node:path";
 import { errorCode, isMissingFile } from "../adapters/files.ts";
+import { forwardedError, type ForwardedError } from "./errors.ts";
 import { record } from "./json.ts";
 import type { CommandResult, Environment, JsonRecord, ModuleLocation } from "./types.ts";
 
@@ -90,10 +91,10 @@ export function moduleTransport<Result extends CommandResult | Promise<CommandRe
 }
 
 /** A failed module command, with the module's own error code. */
-export type ModuleFailure = { code: string; message: string; details: JsonRecord };
+export type ModuleFailure = ForwardedError;
 
 function failureOf(code: string, message: string, details: JsonRecord = {}): ModuleFailure {
-  return { code, message, details };
+  return forwardedError(code, message, details);
 }
 
 export function moduleFailure(result: CommandResult, label: string): ModuleFailure {

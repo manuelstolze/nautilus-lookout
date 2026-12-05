@@ -1,9 +1,10 @@
+import { forwardedError } from "./errors.ts";
 import { parseJson, record, successful } from "./json.ts";
 import { moduleFailure, moduleTransport, type ModuleFailure } from "./modules.ts";
 import type { JsonRecord, ModuleLocation, Runner } from "./types.ts";
 
 function externalFailure(message: string): ModuleFailure {
-  return { code: "external", message, details: {} };
+  return forwardedError("external", message);
 }
 
 export type ChartLookup = { listed: false } | { listed: true; entry: JsonRecord };

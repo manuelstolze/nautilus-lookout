@@ -34,13 +34,26 @@ export function errorExitCode(code: ErrorCode): number {
   return CATEGORY_EXIT_CODES[ERROR_CODES[code].category];
 }
 
-/** A Lookout error; a code outside ERROR_CODES, such as one passed on from Charts, becomes `external`. */
-export function lookoutError(code: string, message: string, details: unknown = {}): LookoutError {
-  return {
-    code: code in ERROR_CODES ? code as ErrorCode : "external",
-    message,
-    details: record(details) ?? {},
-  };
+/** A Lookout error with one of the Lookout's own codes. */
+export function lookoutError(code: ErrorCode, message: string, details: unknown = {}): LookoutError {
+  return { code, message, details: record(details) ?? {} };
+}
+
+/** An error passed on from another module, such as Charts: its own code, kept unchanged, in category `external`. */
+export type ForwardedError = { code: string; category: "external"; message: string; details: JsonRecord };
+
+/** A forwarded error; its code may be one the Lookout does not know. */
+export function forwardedError(code: string, message: string, details: unknown = {}): ForwardedError {
+  return { code, category: "external", message, details: record(details) ?? {} };
+}
+
+/** The Lookout code that reports a forwarded code: the same code when the Lookout knows it, else `external`. */
+export function reportedCode(code: string): ErrorCode {
+  return isErrorCode(code) ? code : "external";
+}
+
+function isErrorCode(code: string): code is ErrorCode {
+  return Object.hasOwn(ERROR_CODES, code);
 }
 
 export function errorOutput(error: Pick<LookoutError, "code" | "message" | "details">): {

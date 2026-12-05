@@ -5,7 +5,8 @@
 
 import { ChartCommandError, showChart } from "./charts.ts";
 import { noopLog } from "../log/writer.ts";
-import { errorExitCode, errorOutput, lookoutError } from "./errors.ts";
+import { errorExitCode, errorOutput, lookoutError, reportedCode } from "./errors.ts";
+import type { ForwardedError, LookoutError } from "./errors.ts";
 import { chartsFacts, treeFacts, type RepositoryFacts } from "./facts.ts";
 import type { Evaluation } from "./checks.ts";
 import { CHECK_PATHS, fixHint, isCheckName } from "./hints.ts";
@@ -151,12 +152,13 @@ export async function runSuggest(args: string[], dependencies: ReadinessDependen
   const stdout = dependencies.stdout ?? ((text: string) => void process.stdout.write(text));
   const stderr = dependencies.stderr ?? ((text: string) => void process.stderr.write(text));
   const json = args.includes("--json");
-  const fail: Fail = (code, message, details = {}) => {
-    const error = lookoutError(code, message, details);
-    if (code !== "usage") {
+  // Reports an error; the log keeps a forwarded code as the module gave it.
+  const report = (error: LookoutError, logCode: string): number => {
+    const { message } = error;
+    if (logCode !== "usage") {
       const id = args.find((argument) => !argument.startsWith("-"));
       log.write("lookout.suggest.failed", message, {
-        "error.code": code,
+        "error.code": logCode,
         duration_ms: elapsedMs(started),
         ...(id === undefined ? {} : { "repository.id": id }),
       });
@@ -165,6 +167,9 @@ export async function runSuggest(args: string[], dependencies: ReadinessDependen
     else stderr(`${message}\n`);
     return errorExitCode(error.code);
   };
+  const fail: Fail = (code, message, details = {}) => report(lookoutError(code, message, details), code);
+  const forward = (failure: ForwardedError, message: string): number =>
+    report(lookoutError(reportedCode(failure.code), message, failure.details), failure.code);
   if (args.includes("--help") || args.includes("-h")) {
     stdout(`${usage()}\n`);
     return 0;
@@ -208,7 +213,7 @@ export async function runSuggest(args: string[], dependencies: ReadinessDependen
     }
     return 0;
   } catch (error) {
-    if (error instanceof ChartCommandError) return fail(error.failure.code, error.message, error.failure.details);
+    if (error instanceof ChartCommandError) return forward(error.failure, error.message);
     return fail("external", error instanceof Error ? error.message : String(error));
   }
 }

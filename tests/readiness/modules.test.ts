@@ -7,7 +7,8 @@ import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync }
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { locateBridge } from "../../src/readiness/modules.ts";
+import { CATEGORY_EXIT_CODES, errorExitCode, forwardedError, reportedCode } from "../../src/readiness/errors.ts";
+import { locateBridge, moduleFailure } from "../../src/readiness/modules.ts";
 import { supportedBridge } from "../../src/readiness/versions.ts";
 import type { CommandResult, Environment } from "../../src/readiness/types.ts";
 
@@ -95,3 +96,23 @@ test("a file-system error other than a missing file is thrown, not read as no br
   symlinkSync("bridge.js", join(checkout, "bin", "bridge.js"));
   assert.throws(() => locateBridge({ PATH: "", NAUTILUS_BRIDGE: checkout }, directory), { code: "ELOOP" });
 }));
+
+test("a forwarded code the Lookout does not know keeps its value, in category external with exit code 4", () => {
+  const forwarded = forwardedError("catalog-locked", "the catalog is locked", { catalog: "nautilus" });
+  assert.deepEqual(forwarded, {
+    code: "catalog-locked",
+    category: "external",
+    message: "the catalog is locked",
+    details: { catalog: "nautilus" },
+  });
+  assert.equal(CATEGORY_EXIT_CODES[forwarded.category], 4);
+  assert.equal(errorExitCode(reportedCode(forwarded.code)), 4);
+
+  const failure = moduleFailure(
+    { code: 4, stdout: JSON.stringify({ error: { code: "catalog-locked", message: "locked", details: {} } }), stderr: "" },
+    "charts find",
+  );
+  assert.equal(failure.code, "catalog-locked");
+  assert.equal(failure.category, "external");
+  assert.equal(reportedCode("usage"), "usage");
+});
