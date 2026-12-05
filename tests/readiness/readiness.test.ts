@@ -118,7 +118,7 @@ test("readiness prints the table and JSON, replaces the saved result, and does n
   const directory = await mkdtemp(join(tmpdir(), "readiness-report-test-"));
   try {
     const entries = repositories();
-    const script = await writeFakeCharts(directory, entries);
+    await writeFakeCharts(directory, entries);
     const state = join(directory, "state");
     const readerTemp = join(directory, "tmp");
     await mkdir(readerTemp);
