@@ -10,6 +10,7 @@ import type { ReadinessDependencies } from "../readiness/readiness.ts";
 import { stateDirectory as defaultStateDirectory } from "../readiness/state.ts";
 import { runSuggest } from "../readiness/suggest.ts";
 import type { Environment, Runner } from "../readiness/types.ts";
+import type { PositionalsSchema } from "./parser.ts";
 
 /** The module's name and version, which the composition root reads from `package.json`. */
 export type ModuleInfo = { module: string; version: string };
@@ -24,6 +25,11 @@ export type CommandSpec = {
   options: JsonSchema;
   /** The positional arguments, such as `check`'s `<id>`, with their meaning. */
   arguments?: Record<string, string>;
+  /**
+   * The positional arguments' schema, which the parser reads; `describe --json` leaves it out
+   * and lists `arguments` instead. Without it a command takes no positional argument.
+   */
+  positionals?: PositionalsSchema;
   output: { type: "object"; fields: Record<string, string> };
   errors: ErrorCode[];
   /** The events a command writes to the Lookout log, with their severity and attributes. */
@@ -57,6 +63,7 @@ export const COMMANDS: CommandSpec[] = [
     arguments: {
       id: "optional; a repository ID from Charts: checks only that repository, replaces its row and the row's checked_at in the saved report, and prints the row",
     },
+    positionals: { prefixItems: [{ title: "id" }], minItems: 0, maxItems: 1 },
     output: {
       type: "object",
       fields: { ...REPORT_FIELDS, row: "with <id>, only the row object, with the same fields as a repositories entry" },
@@ -71,6 +78,7 @@ export const COMMANDS: CommandSpec[] = [
     arguments: {
       id: "required; a repository ID from Charts: reads its default branch fresh, replaces its row and checked_at in the saved report when one is saved, and prints the suggestion",
     },
+    positionals: { prefixItems: [{ title: "id" }], minItems: 1, maxItems: 1 },
     output: {
       type: "object",
       fields: {
@@ -163,7 +171,7 @@ export const COMMANDS: CommandSpec[] = [
 
 export type Description = ModuleInfo & {
   errors: Array<{ code: ErrorCode; category: ErrorCategory; exit_code: number; meaning: string }>;
-  commands: CommandSpec[];
+  commands: Array<Omit<CommandSpec, "positionals">>;
 };
 
 /** What `describe --json` prints: the module, its error codes, and its commands from the command table. */
@@ -177,7 +185,7 @@ export function describeModule(info: ModuleInfo): Description {
       exit_code: errorExitCode(code),
       meaning: ERROR_CODES[code].meaning,
     })),
-    commands: COMMANDS,
+    commands: COMMANDS.map(({ positionals: _positionals, ...command }) => command),
   };
 }
 

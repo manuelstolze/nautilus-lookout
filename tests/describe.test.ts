@@ -36,6 +36,13 @@ type Described = {
 };
 
 describe("describe --json", () => {
+  test("matches the snapshot taken before the shared parser, apart from the version", () => {
+    const described = run(["describe", "--json"]);
+    assert.equal(described.status, 0, described.stderr);
+    const snapshot = JSON.parse(readFileSync(join(PROJECT_ROOT, "tests", "fixtures", "describe.json"), "utf8")) as Described;
+    assert.deepEqual({ ...(JSON.parse(described.stdout) as Described), version: "<version>" }, snapshot);
+  });
+
   test("lists check, suggest, show, log, view, describe, and --version, the same commands as the help text", () => {
     const described = run(["describe", "--json"]);
     assert.equal(described.status, 0, described.stderr);
