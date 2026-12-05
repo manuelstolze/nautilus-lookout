@@ -17,7 +17,6 @@ import { evaluate, unreadChecks, type Evaluation } from "./checks.ts";
 import { CHECK_NAMES, GUIDANCE_LIMITS, profileFor, type Profile } from "./profiles.ts";
 import { readRepositories, readRepositoryWith, type InspectedRead, type Inspect, type ReaderDependencies } from "./readers.ts";
 
-export const READINESS_OPTIONS = ["--json", "--help", "-h"] as const;
 
 export type ReadinessDependencies = {
   runner: Runner;
@@ -43,7 +42,8 @@ function totalKey(status: ReadinessRepository["status"]): keyof ReadinessTotals 
 /** The hint for `check <id>` without a saved report. */
 export const NO_REPORT_MESSAGE = "No readiness report yet; run `lookout check` first.";
 
-function usage(): string {
+/** The help text of `lookout check`. */
+export function checkUsage(): string {
   return [
     "Usage: lookout check [<id>] [--json]",
     "",
@@ -129,19 +129,21 @@ export function elapsedMs(started: number): number {
   return Math.round(performance.now() - started);
 }
 
+/** What `lookout check` was asked for, as the shared parser read it: one repository or all, and JSON or text. */
+export type ReadinessInput = { id?: string; json: boolean };
+
 export type Fail = (code: ErrorCode, message: string, details?: Record<string, unknown>) => number;
 
 /**
  * `lookout check [<id>] [--json]`: checks every repository in Charts and saves the report,
  * or with `<id>` checks that one repository and replaces only its row in the saved report.
  */
-export async function runReadiness(args: string[], dependencies: ReadinessDependencies): Promise<number> {
+export async function runReadiness(input: ReadinessInput, dependencies: ReadinessDependencies): Promise<number> {
   const started = performance.now();
   const log = dependencies.log ?? noopLog;
   const stdout = dependencies.stdout ?? ((text: string) => void process.stdout.write(text));
   const stderr = dependencies.stderr ?? ((text: string) => void process.stderr.write(text));
-  const json = args.includes("--json");
-  const ids = args.filter((argument) => !argument.startsWith("-"));
+  const { id, json } = input;
   // Reports an error; the log keeps a forwarded code as the module gave it.
   const report = (error: LookoutError, logCode: string): number => {
     const { message } = error;
@@ -149,7 +151,7 @@ export async function runReadiness(args: string[], dependencies: ReadinessDepend
       log.write("lookout.check.failed", message, {
         "error.code": logCode,
         duration_ms: elapsedMs(started),
-        ...(ids[0] === undefined ? {} : { "repository.id": ids[0] }),
+        ...(id === undefined ? {} : { "repository.id": id }),
       });
     }
     if (dependencies.renderError) return dependencies.renderError(error, json);
@@ -160,18 +162,8 @@ export async function runReadiness(args: string[], dependencies: ReadinessDepend
   const fail: Fail = (code, message, details = {}) => report(lookoutError(code, message, details), code);
   const forward = (failure: ForwardedError, message: string): number =>
     report(lookoutError(reportedCode(failure.code), message, failure.details), failure.code);
-  if (args.includes("--help") || args.includes("-h")) {
-    stdout(`${usage()}\n`);
-    return 0;
-  }
-  const unknown = args.find((argument) =>
-    argument.startsWith("-") && !READINESS_OPTIONS.includes(argument as typeof READINESS_OPTIONS[number]));
-  if (unknown) return fail("usage", `unknown option: ${unknown}`);
-  if (args.filter((argument) => argument === "--json").length > 1) return fail("usage", "--json can only be used once");
-  if (ids.length > 1) return fail("usage", "usage: lookout check [<id>] [--json]");
 
   const directory = dependencies.stateDirectory ?? defaultStateDirectory(dependencies.environment, dependencies.homeDirectory);
-  const id = ids[0];
   const saved = id === undefined ? undefined : readReadiness(directory);
   if (id !== undefined && saved === undefined) return fail("no-report", NO_REPORT_MESSAGE);
 

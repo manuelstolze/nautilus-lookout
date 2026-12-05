@@ -5,12 +5,12 @@ import { ERROR_CODES, errorExitCode, errorOutput, lookoutError } from "../readin
 import type { ErrorCategory, ErrorCode } from "../readiness/errors.ts";
 import type { ReaderDependencies } from "../readiness/readers.ts";
 import { readReadiness } from "../readiness/readiness-file.ts";
-import { runReadiness, table } from "../readiness/readiness.ts";
+import { checkUsage, runReadiness, table } from "../readiness/readiness.ts";
 import type { ReadinessDependencies } from "../readiness/readiness.ts";
 import { stateDirectory as defaultStateDirectory } from "../readiness/state.ts";
-import { runSuggest } from "../readiness/suggest.ts";
+import { runSuggest, suggestUsage } from "../readiness/suggest.ts";
 import type { Environment, Runner } from "../readiness/types.ts";
-import type { PositionalsSchema } from "./parser.ts";
+import { booleanOption, parseCommandArguments, stringOption, type ParsedOptions, type PositionalsSchema } from "./parser.ts";
 
 /** The module's name and version, which the composition root reads from `package.json`. */
 export type ModuleInfo = { module: string; version: string };
@@ -208,20 +208,7 @@ function printJson(value: unknown): string {
 export const NO_REPORT_HINT = "No readiness report yet; run `lookout check`.";
 
 /** Prints the saved report as `check` prints it, or the empty-report form. Always exits 0. */
-function runShow(
-  args: string[],
-  dependencies: CliDependencies,
-  stdout: (text: string) => void,
-  fail: (code: ErrorCode, message: string) => number,
-): number {
-  if (args.includes("--help") || args.includes("-h")) {
-    stdout("Usage: lookout show [--json]\n\nPrints the saved readiness report without checking.\nUse --json to print the report as JSON.\n");
-    return 0;
-  }
-  const unknown = args.find((argument) => argument !== "--json");
-  if (unknown) return fail("usage", `unknown option: ${unknown}`);
-  if (args.length > 1) return fail("usage", "--json can only be used once");
-  const json = args.includes("--json");
+function runShow(json: boolean, dependencies: CliDependencies, stdout: (text: string) => void): number {
   const directory = dependencies.stateDirectory ?? defaultStateDirectory(dependencies.environment, dependencies.homeDirectory);
   const report = readReadiness(directory);
   if (report === undefined) stdout(json ? `${JSON.stringify({ report: null })}\n` : `${NO_REPORT_HINT}\n`);
@@ -231,34 +218,15 @@ function runShow(
 
 /** `lookout log [--date <YYYY-MM-DD>] [--json]`: prints one day of the Lookout log. It writes nothing. */
 function runLog(
-  args: string[],
+  options: ParsedOptions,
   dependencies: CliDependencies,
   stdout: (text: string) => void,
   stderr: (text: string) => void,
   fail: (code: ErrorCode, message: string) => number,
 ): number {
-  if (args.includes("--help") || args.includes("-h")) {
-    stdout("Usage: lookout log [--date <YYYY-MM-DD>] [--json]\n\nPrints the Lookout log of today, or of a kept earlier UTC day, one line per record.\nUse --json to print the stored lines unchanged.\n");
-    return 0;
-  }
-  const usage = "usage: lookout log [--date <YYYY-MM-DD>] [--json]";
-  let date: string | undefined;
-  let json = false;
-  for (let index = 0; index < args.length; index += 1) {
-    const argument = args[index] as string;
-    if (argument === "--json") {
-      if (json) return fail("usage", "--json can only be used once");
-      json = true;
-    } else if (argument === "--date") {
-      const value = args[index + 1];
-      if (date !== undefined) return fail("usage", "--date can only be used once");
-      if (value === undefined || value.startsWith("-")) return fail("usage", "--date needs a day, YYYY-MM-DD");
-      date = value;
-      index += 1;
-    } else {
-      return fail("usage", argument.startsWith("-") ? `unknown option: ${argument}` : usage);
-    }
-  }
+  const date = stringOption(options, "date");
+  const json = booleanOption(options, "json");
+  // A real calendar day is a rule the option's schema cannot express.
   if (date !== undefined && !isDate(date)) return fail("usage", `not a valid date: ${date}; use YYYY-MM-DD`);
   const directory = dependencies.stateDirectory ?? defaultStateDirectory(dependencies.environment, dependencies.homeDirectory);
   const day = date ?? utcDate((dependencies.now ?? (() => new Date()))());
@@ -279,19 +247,10 @@ function runLog(
 
 /** Starts the readiness view; Ink loads only once the view starts. */
 async function runViewCommand(
-  args: string[],
   dependencies: CliDependencies,
-  stdout: (text: string) => void,
   fail: (code: ErrorCode, message: string) => number,
   log: () => Log,
 ): Promise<number> {
-  if (args.includes("--help") || args.includes("-h")) {
-    stdout("Usage: lookout view [--json]\n\nShows the saved readiness report in the terminal.\nUse --json to print errors as JSON.\n");
-    return 0;
-  }
-  const unknown = args.find((argument) => argument !== "--json");
-  if (unknown) return fail("usage", `unknown option: ${unknown}`);
-  if (args.length > 1) return fail("usage", "--json can only be used once");
   const { runView } = await import("../view/app.ts");
   return runView({
     stateDirectory: dependencies.stateDirectory ?? defaultStateDirectory(dependencies.environment, dependencies.homeDirectory),
@@ -357,8 +316,18 @@ export async function runCli(argv: string[], dependencies: CliDependencies): Pro
       pid: process.pid,
       command: logCommand,
     });
+  const spec = COMMANDS.find(({ name }) => name === command);
+  if (spec === undefined) return fail("usage", `usage: lookout <${COMMANDS.map(({ name }) => name).join("|")}> [--json]`);
+  const parsed = parseCommandArguments(spec, rest);
+  if (!parsed.ok) return fail("usage", parsed.message);
+  if (parsed.help) {
+    stdout(`${commandHelp(spec)}\n`);
+    return 0;
+  }
+  const { options, positionals } = parsed;
+  const jsonOption = booleanOption(options, "json");
   if (command === "check") {
-    return runReadiness(rest, {
+    return runReadiness({ ...(positionals[0] === undefined ? {} : { id: positionals[0] }), json: jsonOption }, {
       log: logFor("check"),
       runner: dependencies.runner,
       environment: dependencies.environment,
@@ -369,7 +338,7 @@ export async function runCli(argv: string[], dependencies: CliDependencies): Pro
     });
   }
   if (command === "suggest") {
-    return runSuggest(rest, {
+    return runSuggest({ id: positionals[0]!, json: jsonOption }, {
       log: logFor("suggest"),
       runner: dependencies.runner,
       environment: dependencies.environment,
@@ -379,19 +348,28 @@ export async function runCli(argv: string[], dependencies: CliDependencies): Pro
       stderr,
     });
   }
-  if (command === "show") return runShow(rest, dependencies, stdout, fail);
-  if (command === "log") return runLog(rest, dependencies, stdout, stderr, fail);
-  if (command === "view") return runViewCommand(rest, dependencies, stdout, fail, () => logFor("view"));
-  if (command === "describe" || command === "--version") {
-    if (rest.some((argument) => argument !== "--json")) return fail("usage", `usage: lookout ${command} [--json]`);
-    if (command === "--version") {
-      const { module, version } = dependencies.info;
-      stdout(json ? printJson({ module, version }) : `${module} ${version}\n`);
-    } else {
-      const description = describeModule(dependencies.info);
-      stdout(json ? printJson(description) : describeText(description));
-    }
+  if (command === "show") return runShow(jsonOption, dependencies, stdout);
+  if (command === "log") return runLog(options, dependencies, stdout, stderr, fail);
+  if (command === "view") return runViewCommand(dependencies, fail, () => logFor("view"));
+  if (command === "--version") {
+    const { module, version } = dependencies.info;
+    stdout(jsonOption ? printJson({ module, version }) : `${module} ${version}\n`);
     return 0;
   }
-  return fail("usage", `usage: lookout <${COMMANDS.map(({ name }) => name).join("|")}> [--json]`);
+  const description = describeModule(dependencies.info);
+  stdout(jsonOption ? printJson(description) : describeText(description));
+  return 0;
 }
+
+// The help text of one command, for `lookout <command> --help`.
+function commandHelp(spec: CommandSpec): string {
+  if (spec.name === "check") return checkUsage();
+  if (spec.name === "suggest") return suggestUsage();
+  return COMMAND_HELP[spec.name] ?? `Usage: lookout ${usageLine(spec)}\n\n${spec.summary}`;
+}
+
+const COMMAND_HELP: Readonly<Record<string, string>> = {
+  show: "Usage: lookout show [--json]\n\nPrints the saved readiness report without checking.\nUse --json to print the report as JSON.",
+  log: "Usage: lookout log [--date <YYYY-MM-DD>] [--json]\n\nPrints the Lookout log of today, or of a kept earlier UTC day, one line per record.\nUse --json to print the stored lines unchanged.",
+  view: "Usage: lookout view [--json]\n\nShows the saved readiness report in the terminal.\nUse --json to print errors as JSON.",
+};

@@ -15,7 +15,6 @@ import { readReadiness, writeReadiness, type CheckKind, type ReadinessRepository
 import {
   checkRepository,
   elapsedMs,
-  READINESS_OPTIONS,
   replaceRow,
   supportedCharts,
   type Fail,
@@ -135,7 +134,8 @@ export function suggestionText(output: SuggestOutput): string {
   return `${lines.join("\n")}\n`;
 }
 
-function usage(): string {
+/** The help text of `lookout suggest`. */
+export function suggestUsage(): string {
   return [
     "Usage: lookout suggest <id> [--json]",
     "",
@@ -145,22 +145,24 @@ function usage(): string {
   ].join("\n");
 }
 
+/** What `lookout suggest` was asked for, as the shared parser read it. */
+export type SuggestInput = { id: string; json: boolean };
+
 /** `lookout suggest <id> [--json]`. */
-export async function runSuggest(args: string[], dependencies: ReadinessDependencies): Promise<number> {
+export async function runSuggest(input: SuggestInput, dependencies: ReadinessDependencies): Promise<number> {
   const started = performance.now();
   const log = dependencies.log ?? noopLog;
   const stdout = dependencies.stdout ?? ((text: string) => void process.stdout.write(text));
   const stderr = dependencies.stderr ?? ((text: string) => void process.stderr.write(text));
-  const json = args.includes("--json");
+  const { id, json } = input;
   // Reports an error; the log keeps a forwarded code as the module gave it.
   const report = (error: LookoutError, logCode: string): number => {
     const { message } = error;
     if (logCode !== "usage") {
-      const id = args.find((argument) => !argument.startsWith("-"));
       log.write("lookout.suggest.failed", message, {
         "error.code": logCode,
         duration_ms: elapsedMs(started),
-        ...(id === undefined ? {} : { "repository.id": id }),
+        "repository.id": id,
       });
     }
     if (json) stdout(`${JSON.stringify(errorOutput(error))}\n`);
@@ -170,17 +172,6 @@ export async function runSuggest(args: string[], dependencies: ReadinessDependen
   const fail: Fail = (code, message, details = {}) => report(lookoutError(code, message, details), code);
   const forward = (failure: ForwardedError, message: string): number =>
     report(lookoutError(reportedCode(failure.code), message, failure.details), failure.code);
-  if (args.includes("--help") || args.includes("-h")) {
-    stdout(`${usage()}\n`);
-    return 0;
-  }
-  const unknown = args.find((argument) =>
-    argument.startsWith("-") && !READINESS_OPTIONS.includes(argument as typeof READINESS_OPTIONS[number]));
-  if (unknown) return fail("usage", `unknown option: ${unknown}`);
-  if (args.filter((argument) => argument === "--json").length > 1) return fail("usage", "--json can only be used once");
-  const ids = args.filter((argument) => !argument.startsWith("-"));
-  const id = ids[0];
-  if (id === undefined || ids.length > 1) return fail("usage", "usage: lookout suggest <id> [--json]");
 
   const charts = await supportedCharts(dependencies, fail);
   if (typeof charts === "number") return charts;

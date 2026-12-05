@@ -96,7 +96,7 @@ test("readiness lists repositories from every catalog", async () => {
     await mkdir(temporaryDirectory);
     let stdout = "";
     let stderr = "";
-    const result = await runReadiness(["--json"], {
+    const result = await runReadiness({ json: true }, {
       runner: chartsRunner(),
       environment: { NAUTILUS_CHARTS: directory, NO_COLOR: "" },
       homeDirectory: directory,
@@ -131,7 +131,7 @@ test("readiness prints the table and JSON, replaces the saved result, and does n
     };
     let stdout = "";
     let stderr = "";
-    const first = await runReadiness([], {
+    const first = await runReadiness({ json: false }, {
       ...common,
       environment: { NAUTILUS_CHARTS: directory, NO_COLOR: "" },
       readers: { temporaryDirectory: readerTemp, git: successfulGit() },
@@ -153,7 +153,7 @@ test("readiness prints the table and JSON, replaces the saved result, and does n
 
     stdout = "";
     stderr = "";
-    const second = await runReadiness(["--json"], {
+    const second = await runReadiness({ json: true }, {
       ...common,
       environment: { NAUTILUS_CHARTS: directory },
       readers: { temporaryDirectory: readerTemp, git: successfulGit() },
@@ -171,7 +171,7 @@ test("readiness prints the table and JSON, replaces the saved result, and does n
 
     stdout = "";
     stderr = "";
-    const third = await runReadiness(["--json"], {
+    const third = await runReadiness({ json: true }, {
       ...common,
       environment: { NAUTILUS_CHARTS: directory },
       readers: { temporaryDirectory: readerTemp, git: failingGit() },
@@ -215,7 +215,7 @@ for (const setting of ["XDG_STATE_HOME", "HOME only"] as const) {
       const environment = setting === "XDG_STATE_HOME"
         ? { NAUTILUS_CHARTS: directory, XDG_STATE_HOME: stateHome }
         : { NAUTILUS_CHARTS: directory };
-      const result = await runReadiness(["--json"], {
+      const result = await runReadiness({ json: true }, {
         runner: chartsRunner(),
         environment,
         homeDirectory: home,

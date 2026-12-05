@@ -127,3 +127,29 @@ describe("lookout --version through bin/lookout.js", () => {
     assert.equal(JSON.parse(result.stdout).module, "lookout");
   });
 });
+
+describe("the shared parser behind every command", () => {
+  // Each command with an option written as --option=value; suggest also gets its <id>.
+  const cases: Array<[command: string, args: string[]]> = [
+    ["check", ["--json=true"]],
+    ["suggest", ["alpha", "--json=true"]],
+    ["show", ["--json=true"]],
+    ["log", ["--date=2026-12-05"]],
+    ["view", ["--json=true"]],
+    ["describe", ["--json=true"]],
+    ["--version", ["--json=true"]],
+  ];
+  for (const [command, args] of cases) {
+    test(`lookout ${command} ${args.join(" ")} --json fails with usage and exit 1`, () => {
+      const result = spawnSync(process.execPath, [BIN, command, ...args, "--json"], {
+        cwd: PROJECT_ROOT,
+        encoding: "utf8",
+        env: { ...process.env, PATH: "", XDG_STATE_HOME: join(tmpdir(), "lookout-parser-unused-state") },
+      });
+      assert.equal(result.status, 1, result.stderr);
+      const output = JSON.parse(result.stdout) as { error: { code: string; message: string } };
+      assert.equal(output.error.code, "usage");
+      assert.match(output.error.message, /is not accepted; write --\w+ and its value apart/);
+    });
+  }
+});
