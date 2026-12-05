@@ -28,7 +28,13 @@ The Lookout uses the shared Nautilus toolchain:
 
 Every Nautilus module with a `package.json` declares these versions. A toolchain change may start in any module, and the same change follows in every other module.
 
-All tooling is TypeScript that Node runs directly: `tsconfig.json` sets `erasableSyntaxOnly`, so the type check (`tsc --noEmit`) rejects, for example, enums and parameter properties, and tests use `node:test`. Add a runtime dependency only when the standard library is not enough, and commit `package-lock.json` with it. The Lookout's only runtime dependencies are Ink and React at exact versions, for `lookout view` ([ADR 0003](./docs/adr/0003-the-view-draws-with-ink-and-react-without-jsx.md)). `bin/lookout.js` is the `lookout` command; it checks Node before it loads the Lookout, and the [README](./README.md#setup) shows how to link it into `~/.local/bin`.
+All tooling is TypeScript that Node runs directly: `tsconfig.json` sets `erasableSyntaxOnly`, so the type check (`tsc --noEmit`) rejects, for example, enums and parameter properties, and tests use `node:test`. Beyond `strict`, `tsconfig.json` sets `noUnusedLocals`, `noUnusedParameters`, `noFallthroughCasesInSwitch`, `noImplicitOverride`, and `exactOptionalPropertyTypes`. Add a runtime dependency only when the standard library is not enough, and commit `package-lock.json` with it. The Lookout's only runtime dependencies are Ink and React at exact versions, for `lookout view` ([ADR 0003](./docs/adr/0003-the-view-draws-with-ink-and-react-without-jsx.md)). `bin/lookout.js` is the `lookout` command; it checks Node before it loads the Lookout, and the [README](./README.md#setup) shows how to link it into `~/.local/bin`.
+
+Oxlint runs type-aware with `oxlint-tsgolint`, configured in `.oxlintrc.json`: `no-floating-promises`, with the test functions of `node:test` as known-safe calls, `no-misused-promises`, `switch-exhaustiveness-check`, and the rules of ESLint's recommended set that Oxlint offers. A file in `src` or `scripts` over 500 lines gets a `max-lines` warning, which does not fail the check ([ADR 0009](./docs/adr/0009-lint-with-type-aware-oxlint.md)).
+
+Prettier formats the code and JSON files (`.ts`, `.js`, `.mjs`, `.json`) with a print width of 120 and its other defaults, set in `.prettierrc.json`; `.prettierignore` leaves out `package-lock.json` and `node_modules/`. Run `npm run format` to rewrite them; `npm run check` fails on an unformatted file. `.git-blame-ignore-revs` lists the format-only commits; run `git config blame.ignoreRevsFile .git-blame-ignore-revs` once so that `git blame` skips them.
+
+A catch around a file-system call handles only the error codes it expects, such as a missing file through `isMissingFile` from `src/adapters/files.ts`, and rethrows any other. Split a try that reads a file and parses it, so the read rethrows and only the parse may fail silently. A catch around parsing alone may stay bare; every other catch that swallows errors broadly carries a one-line comment saying why.
 
 Keep production code under `src/`, the entry point in `scripts/`, and tests under `tests/`.
 
@@ -164,14 +170,14 @@ Each fact has one home. Other documents link to the home instead of copying it. 
 
 Install dependencies with `npm ci`. Every Nautilus module has a `typecheck` script (`tsc --noEmit`), a `test` script (`node --test "tests/**/*.test.ts"`), and a `check` script that runs, and stops at the first failure:
 
-1. Any lint steps, such as ESLint or a link check.
+1. Any lint steps, such as Oxlint or a link check.
 2. The type check.
 3. The tests, with the glob `tests/**/*.test.ts`.
 4. The module's own command check, when it has one, such as `logbook check`.
 
 No test asserts a fixed version of the module. Tests read the expected version from `package.json`, so a version bump needs no test change.
 
-In the Lookout, `npm run check` runs the type check, the tests, and `lookout describe --json` as its own command check. Before review, run:
+In the Lookout, `npm run check` runs the Prettier check, Oxlint, the type check, the tests, and `lookout describe --json` as its own command check. Oxlint's warning for a source file over 500 lines does not fail the check. Before review, run:
 
 ```bash
 npm run check
