@@ -41,7 +41,9 @@ describe("Node version check", () => {
   });
 
   test("takes the minimum from engines in package.json, which this Node meets", async () => {
-    const manifest = JSON.parse(await readFile(join(PROJECT_ROOT, "package.json"), "utf8")) as { engines: { node: string } };
+    const manifest = JSON.parse(await readFile(join(PROJECT_ROOT, "package.json"), "utf8")) as {
+      engines: { node: string };
+    };
     assert.equal(enginesRange(), manifest.engines.node);
     assert.equal(minimumNodeVersion(enginesRange()), "26.0.0");
     assert.equal(runtimeError(process.versions.node, enginesRange()), null);
@@ -80,7 +82,11 @@ describe("lookout check through bin/lookout.js", () => {
     const directory = await mkdtemp(join(tmpdir(), "lookout-bin-test-"));
     try {
       await writeFakeCharts(directory, {
-        private: [{ type: "repository", id: "alpha" }, { type: "system", id: "platform" }, { type: "repository", id: "beta" }],
+        private: [
+          { type: "repository", id: "alpha" },
+          { type: "system", id: "platform" },
+          { type: "repository", id: "beta" },
+        ],
         work: [{ type: "repository", id: "gamma" }],
       });
       const state = join(directory, "state");
@@ -88,13 +94,17 @@ describe("lookout check through bin/lookout.js", () => {
       const result = spawnSync(process.execPath, [BIN, "check"], { encoding: "utf8", env: environment });
 
       assert.equal(result.status, 0, result.stderr);
-      for (const id of ["alpha", "beta", "gamma"]) assert.match(result.stdout, new RegExp(`^${id} \\| not checked`, "m"));
+      for (const id of ["alpha", "beta", "gamma"])
+        assert.match(result.stdout, new RegExp(`^${id} \\| not checked`, "m"));
       assert.doesNotMatch(result.stdout, /platform/);
       assert.match(result.stdout, /Totals: fully ready 0, ready 0, not ready 0, check failed 0, not checked 3/);
       const stored = JSON.parse(await readFile(join(state, "nautilus-lookout", "readiness.json"), "utf8")) as {
         repositories: Array<{ id: string }>;
       };
-      assert.deepEqual(stored.repositories.map((repository) => repository.id), ["alpha", "beta", "gamma"]);
+      assert.deepEqual(
+        stored.repositories.map((repository) => repository.id),
+        ["alpha", "beta", "gamma"],
+      );
       assert.equal(existsSync(join(state, "nautilus-bridge")), false);
 
       const missing = spawnSync(process.execPath, [BIN, "check"], {
@@ -126,4 +136,30 @@ describe("lookout --version through bin/lookout.js", () => {
     assert.equal(result.status, 0, result.stderr);
     assert.equal(JSON.parse(result.stdout).module, "lookout");
   });
+});
+
+describe("the shared parser behind every command", () => {
+  // Each command with an option written as --option=value; suggest also gets its <id>.
+  const cases: Array<[command: string, args: string[]]> = [
+    ["check", ["--json=true"]],
+    ["suggest", ["alpha", "--json=true"]],
+    ["show", ["--json=true"]],
+    ["log", ["--date=2026-12-05"]],
+    ["view", ["--json=true"]],
+    ["describe", ["--json=true"]],
+    ["--version", ["--json=true"]],
+  ];
+  for (const [command, args] of cases) {
+    test(`lookout ${command} ${args.join(" ")} --json fails with usage and exit 1`, () => {
+      const result = spawnSync(process.execPath, [BIN, command, ...args, "--json"], {
+        cwd: PROJECT_ROOT,
+        encoding: "utf8",
+        env: { ...process.env, PATH: "", XDG_STATE_HOME: join(tmpdir(), "lookout-parser-unused-state") },
+      });
+      assert.equal(result.status, 1, result.stderr);
+      const output = JSON.parse(result.stdout) as { error: { code: string; message: string } };
+      assert.equal(output.error.code, "usage");
+      assert.match(output.error.message, /is not accepted; write --\w+ and its value apart/);
+    });
+  }
 });

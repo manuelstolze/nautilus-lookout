@@ -78,7 +78,10 @@ export function repoView(entries: readonly TreeEntry[], source: BlobSource): Rep
   const sizeOf = cached(source.size);
 
   const resolve = cached(async (path: string): Promise<string | undefined> => {
-    let segments = posix.normalize(path).split("/").filter((segment) => segment !== "" && segment !== ".");
+    let segments = posix
+      .normalize(path)
+      .split("/")
+      .filter((segment) => segment !== "" && segment !== ".");
     let hops = 0;
     let index = 0;
     while (index < segments.length) {
@@ -109,9 +112,7 @@ export function repoView(entries: readonly TreeEntry[], source: BlobSource): Rep
   return {
     list: () => paths,
     partial: capped.partial,
-    exists: (path) => path.endsWith("/")
-      ? paths.some((candidate) => candidate.startsWith(path))
-      : modes.has(path),
+    exists: (path) => (path.endsWith("/") ? paths.some((candidate) => candidate.startsWith(path)) : modes.has(path)),
     mode: (path) => modes.get(path),
     resolve,
     read,
@@ -136,7 +137,7 @@ export function memoryRepoView(
     ...Object.keys(files).map((path) => ({ path, mode: FILE_MODE })),
     ...Object.keys(links).map((path) => ({ path, mode: SYMLINK_MODE })),
   ];
-  const text = (path: string): string | undefined => Object.hasOwn(blobs, path) ? blobs[path] : undefined;
+  const text = (path: string): string | undefined => (Object.hasOwn(blobs, path) ? blobs[path] : undefined);
   return repoView(entries, {
     read: async (path) => {
       const value = text(path);

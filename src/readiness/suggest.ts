@@ -5,7 +5,8 @@
 
 import { ChartCommandError, showChart } from "./charts.ts";
 import { noopLog } from "../log/writer.ts";
-import { errorExitCode, errorOutput, lookoutError } from "./errors.ts";
+import { errorExitCode, errorOutput, lookoutError, reportedCode } from "./errors.ts";
+import type { ForwardedError, LookoutError } from "./errors.ts";
 import { chartsFacts, treeFacts, type RepositoryFacts } from "./facts.ts";
 import type { Evaluation } from "./checks.ts";
 import { CHECK_PATHS, fixHint, isCheckName } from "./hints.ts";
@@ -14,7 +15,6 @@ import { readReadiness, writeReadiness, type CheckKind, type ReadinessRepository
 import {
   checkRepository,
   elapsedMs,
-  READINESS_OPTIONS,
   replaceRow,
   supportedCharts,
   type Fail,
@@ -49,14 +49,16 @@ export type SuggestOutput = {
 /** Every failed check of a read row, required ones first, each with its path, fix hint, and what the check found. */
 export function missingChecks(row: ReadinessRepository, evaluation?: Evaluation): MissingCheck[] {
   const failed = row.checks.filter((check) => !check.passed);
-  return [...failed.filter((check) => check.kind === "required"), ...failed.filter((check) => check.kind === "recommended")]
-    .map(({ name, kind }) => ({
-      check: name,
-      kind,
-      path: isCheckName(name) ? CHECK_PATHS[name] : name,
-      hint: fixHint(name) ?? "",
-      details: evaluation?.checks.find((check) => check.name === name)?.details ?? [],
-    }));
+  return [
+    ...failed.filter((check) => check.kind === "required"),
+    ...failed.filter((check) => check.kind === "recommended"),
+  ].map(({ name, kind }) => ({
+    check: name,
+    kind,
+    path: isCheckName(name) ? CHECK_PATHS[name] : name,
+    hint: fixHint(name) ?? "",
+    details: evaluation?.checks.find((check) => check.name === name)?.details ?? [],
+  }));
 }
 
 function read(row: ReadinessRepository): boolean {
@@ -122,8 +124,8 @@ export function suggestionText(output: SuggestOutput): string {
       "",
       "Facts:",
       `Guidance: ${list(guidance.files)}; ADR files: ${guidance.adr_files}; docs: ${list(guidance.docs)}`,
-      `Guidance tokens: ${tokens.total} of ${tokens.budget} budget, ${tokens.ceiling} ceiling;`
-        + ` root ${tokens.root}, imports ${tokens.imports}, nested ${tokens.nested}, skills ${tokens.skills}`,
+      `Guidance tokens: ${tokens.total} of ${tokens.budget} budget, ${tokens.ceiling} ceiling;` +
+        ` root ${tokens.root}, imports ${tokens.imports}, nested ${tokens.nested}, skills ${tokens.skills}`,
       `Scripts: ${sources.length === 0 ? "none" : sources.join("; ")}`,
       `Languages: ${list(counts)}${languages.partial ? " (partial)" : ""}`,
       `Charts: system ${value(charts.system)}; tags ${value(charts.tags)}; depends on ${value(charts["depends-on"])}`,
@@ -134,7 +136,8 @@ export function suggestionText(output: SuggestOutput): string {
   return `${lines.join("\n")}\n`;
 }
 
-function usage(): string {
+/** The help text of `lookout suggest`. */
+export function suggestUsage(): string {
   return [
     "Usage: lookout suggest <id> [--json]",
     "",
@@ -144,38 +147,33 @@ function usage(): string {
   ].join("\n");
 }
 
+/** What `lookout suggest` was asked for, as the shared parser read it. */
+export type SuggestInput = { id: string; json: boolean };
+
 /** `lookout suggest <id> [--json]`. */
-export async function runSuggest(args: string[], dependencies: ReadinessDependencies): Promise<number> {
+export async function runSuggest(input: SuggestInput, dependencies: ReadinessDependencies): Promise<number> {
   const started = performance.now();
   const log = dependencies.log ?? noopLog;
   const stdout = dependencies.stdout ?? ((text: string) => void process.stdout.write(text));
   const stderr = dependencies.stderr ?? ((text: string) => void process.stderr.write(text));
-  const json = args.includes("--json");
-  const fail: Fail = (code, message, details = {}) => {
-    const error = lookoutError(code, message, details);
-    if (code !== "usage") {
-      const id = args.find((argument) => !argument.startsWith("-"));
+  const { id, json } = input;
+  // Reports an error; the log keeps a forwarded code as the module gave it.
+  const report = (error: LookoutError, logCode: string): number => {
+    const { message } = error;
+    if (logCode !== "usage") {
       log.write("lookout.suggest.failed", message, {
-        "error.code": code,
+        "error.code": logCode,
         duration_ms: elapsedMs(started),
-        ...(id === undefined ? {} : { "repository.id": id }),
+        "repository.id": id,
       });
     }
     if (json) stdout(`${JSON.stringify(errorOutput(error))}\n`);
     else stderr(`${message}\n`);
     return errorExitCode(error.code);
   };
-  if (args.includes("--help") || args.includes("-h")) {
-    stdout(`${usage()}\n`);
-    return 0;
-  }
-  const unknown = args.find((argument) =>
-    argument.startsWith("-") && !READINESS_OPTIONS.includes(argument as typeof READINESS_OPTIONS[number]));
-  if (unknown) return fail("usage", `unknown option: ${unknown}`);
-  if (args.filter((argument) => argument === "--json").length > 1) return fail("usage", "--json can only be used once");
-  const ids = args.filter((argument) => !argument.startsWith("-"));
-  const id = ids[0];
-  if (id === undefined || ids.length > 1) return fail("usage", "usage: lookout suggest <id> [--json]");
+  const fail: Fail = (code, message, details = {}) => report(lookoutError(code, message, details), code);
+  const forward = (failure: ForwardedError, message: string): number =>
+    report(lookoutError(reportedCode(failure.code), message, failure.details), failure.code);
 
   const charts = await supportedCharts(dependencies, fail);
   if (typeof charts === "number") return charts;
@@ -185,15 +183,19 @@ export async function runSuggest(args: string[], dependencies: ReadinessDependen
       return fail("unknown-repository", `Charts does not list a repository with the ID ${id}`, { id });
     }
     const { row, evaluation, inspected } = await checkRepository({ ...lookup.entry, id }, dependencies, treeFacts);
-    const directory = dependencies.stateDirectory ?? defaultStateDirectory(dependencies.environment, dependencies.homeDirectory);
+    const directory =
+      dependencies.stateDirectory ?? defaultStateDirectory(dependencies.environment, dependencies.homeDirectory);
     const saved = readReadiness(directory);
     if (saved !== undefined) writeReadiness(directory, replaceRow(saved, row));
-    const facts = inspected === undefined || evaluation === undefined ? undefined : {
-      ...inspected,
-      profile: row.profile,
-      tokens: { ...evaluation.guidance, ...GUIDANCE_LIMITS[row.profile] },
-      charts: chartsFacts(lookup.entry),
-    };
+    const facts =
+      inspected === undefined || evaluation === undefined
+        ? undefined
+        : {
+            ...inspected,
+            profile: row.profile,
+            tokens: { ...evaluation.guidance, ...GUIDANCE_LIMITS[row.profile] },
+            charts: chartsFacts(lookup.entry),
+          };
     const output = suggestion(row, facts, saved !== undefined, evaluation);
     log.write("lookout.suggest.completed", `Suggested fixes for ${id}`, {
       "repository.id": id,
@@ -208,7 +210,7 @@ export async function runSuggest(args: string[], dependencies: ReadinessDependen
     }
     return 0;
   } catch (error) {
-    if (error instanceof ChartCommandError) return fail(error.failure.code, error.message, error.failure.details);
+    if (error instanceof ChartCommandError) return forward(error.failure, error.message);
     return fail("external", error instanceof Error ? error.message : String(error));
   }
 }

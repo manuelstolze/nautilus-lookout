@@ -1,12 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import {
-  chartsFacts,
-  justfileRecipes,
-  makefileTargets,
-  scriptFacts,
-  treeFacts,
-} from "../../src/readiness/facts.ts";
+import { chartsFacts, justfileRecipes, makefileTargets, scriptFacts, treeFacts } from "../../src/readiness/facts.ts";
 import { memoryRepoView } from "../../src/readiness/repo-view.ts";
 
 const PACKAGE_JSON = JSON.stringify({
@@ -64,7 +58,11 @@ describe("tree facts", () => {
     });
     assert.deepEqual(facts.scripts, { "package.json": ["build", "test"], Makefile: ["all", "install", "lint-docs"] });
     assert.deepEqual(facts.languages, {
-      top: [{ language: "Markdown", files: 9 }, { language: "TypeScript", files: 3 }, { language: "JavaScript", files: 1 }],
+      top: [
+        { language: "Markdown", files: 9 },
+        { language: "TypeScript", files: 3 },
+        { language: "JavaScript", files: 1 },
+      ],
       partial: false,
     });
     const output = JSON.stringify(facts);
@@ -76,7 +74,7 @@ describe("tree facts", () => {
   test("leave out a missing or unusable script source", async () => {
     assert.deepEqual(await scriptFacts(memoryRepoView({ "README.md": "x" })), {});
     assert.deepEqual(await scriptFacts(memoryRepoView({ "package.json": "{not json" })), {});
-    assert.deepEqual(await scriptFacts(memoryRepoView({ "package.json": "{\"name\":\"no-scripts\"}" })), {});
+    assert.deepEqual(await scriptFacts(memoryRepoView({ "package.json": '{"name":"no-scripts"}' })), {});
     assert.deepEqual(await scriptFacts(memoryRepoView({ justfile: "test:\n  echo hi\n" })), { justfile: ["test"] });
   });
 
@@ -87,9 +85,9 @@ describe("tree facts", () => {
 
   test("justfile parsing keeps recipe names and skips settings, aliases, and bodies", () => {
     const justfile = [
-      "set shell := [\"bash\", \"-c\"]",
+      'set shell := ["bash", "-c"]',
       "alias b := build",
-      "version := \"1.0\"",
+      'version := "1.0"',
       "# comment: not a recipe",
       "[private]",
       "build target='all': lint",
@@ -106,9 +104,17 @@ describe("tree facts", () => {
     const add = (extension: string, count: number) => {
       for (let index = 0; index < count; index += 1) files[`src/${extension}-${index}.${extension}`] = "";
     };
-    add("ts", 6); add("py", 5); add("go", 4); add("rs", 3); add("java", 2); add("sh", 1);
+    add("ts", 6);
+    add("py", 5);
+    add("go", 4);
+    add("rs", 3);
+    add("java", 2);
+    add("sh", 1);
     const facts = await treeFacts(memoryRepoView(files));
-    assert.deepEqual(facts.languages.top.map(({ language }) => language), ["TypeScript", "Python", "Go", "Rust", "Java"]);
+    assert.deepEqual(
+      facts.languages.top.map(({ language }) => language),
+      ["TypeScript", "Python", "Go", "Rust", "Java"],
+    );
   });
 });
 

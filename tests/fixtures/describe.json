@@ -1,0 +1,333 @@
+{
+  "module": "lookout",
+  "version": "<version>",
+  "errors": [
+    {
+      "code": "usage",
+      "category": "usage",
+      "exit_code": 1,
+      "meaning": "the command, an argument, or an option is invalid"
+    },
+    {
+      "code": "external",
+      "category": "external",
+      "exit_code": 4,
+      "meaning": "Charts is not available, or Charts, Git, or the state folder failed"
+    },
+    {
+      "code": "module-version-unsupported",
+      "category": "external",
+      "exit_code": 4,
+      "meaning": "the Charts version is outside the supported range"
+    },
+    {
+      "code": "unsupported-runtime",
+      "category": "external",
+      "exit_code": 4,
+      "meaning": "the Node.js runtime is not supported"
+    },
+    {
+      "code": "unknown-repository",
+      "category": "not-found",
+      "exit_code": 2,
+      "meaning": "Charts lists no repository with the ID given to check or suggest"
+    },
+    {
+      "code": "no-report",
+      "category": "not-found",
+      "exit_code": 2,
+      "meaning": "no readiness report is saved yet; run lookout check first"
+    },
+    {
+      "code": "no-terminal",
+      "category": "refused",
+      "exit_code": 3,
+      "meaning": "lookout view needs an interactive terminal on stdin and stdout"
+    }
+  ],
+  "commands": [
+    {
+      "name": "check",
+      "usage": "[<id>] [--json]",
+      "summary": "Checks the agent readiness of every repository in Charts and saves the report; with <id>, re-checks that repository and replaces only its row.",
+      "options": {
+        "type": "object",
+        "properties": {
+          "json": {
+            "type": "boolean",
+            "description": "print JSON instead of text"
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "arguments": {
+        "id": "optional; a repository ID from Charts: checks only that repository, replaces its row and the row's checked_at in the saved report, and prints the row"
+      },
+      "output": {
+        "type": "object",
+        "fields": {
+          "checked_at": "when the last full check ran, as an ISO 8601 time",
+          "totals": "the number of repositories per status: fully_ready, ready, not_ready, check_failed, not_checked",
+          "repositories": "per repository: id, status, profile, passed, total, checks (name, kind, passed), guidance_tokens, a reason when not read, and checked_at",
+          "repositories[].status": "fully ready, ready, not ready, check failed, or not checked: not ready when a required check fails, ready when only recommended checks fail, fully ready when every check passes",
+          "repositories[].profile": "code, infra, or config, from the repository's Charts tags; it decides which checks apply and their kinds",
+          "repositories[].total": "the number of checks that apply in the profile; checks lists only those",
+          "repositories[].guidance_tokens": "the estimated startup guidance tokens, characters ÷ 4; null when the repository was not read",
+          "repositories[].checked_at": "when the row was checked, as an ISO 8601 time; a full check gives every row the report's checked_at",
+          "row": "with <id>, only the row object, with the same fields as a repositories entry"
+        }
+      },
+      "errors": ["usage", "external", "module-version-unsupported", "unknown-repository", "no-report"]
+    },
+    {
+      "name": "suggest",
+      "usage": "<id> [--json]",
+      "summary": "Re-checks one repository, updates its row in the saved report, and prints every failed check with its fix hint and the repository's facts.",
+      "options": {
+        "type": "object",
+        "properties": {
+          "json": {
+            "type": "boolean",
+            "description": "print JSON instead of text"
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "arguments": {
+        "id": "required; a repository ID from Charts: reads its default branch fresh, replaces its row and checked_at in the saved report when one is saved, and prints the suggestion"
+      },
+      "output": {
+        "type": "object",
+        "fields": {
+          "id": "the repository ID",
+          "status": "the readiness status: fully ready, ready, not ready, check failed, or not checked",
+          "profile": "the profile from the repository's Charts tags: code, infra, or config",
+          "passed": "how many of the applicable checks pass",
+          "total": "the number of checks that apply in the profile",
+          "guidance_tokens": "the estimated startup guidance tokens; null when the repository was not read",
+          "checked_at": "when the repository was read, as an ISO 8601 time",
+          "reason": "only when the repository could not be read: why; missing and facts are then left out",
+          "missing": "every failed check, required ones first: check, kind (required or recommended), path, hint, and details such as broken links or the commands found; empty when all pass",
+          "facts.guidance": "files: the root guidance files that exist and are not empty; adr_files: the number of files in docs/adr/; docs: the Markdown files directly under docs/",
+          "facts.scripts": "the script names from package.json, the target names from Makefile, and the recipe names from justfile, keyed by file; a missing source is left out",
+          "facts.languages": "top: the top five languages by file count, as language and files, without node_modules/, vendor/, dist/, build/, .git/, or files without an extension; partial: true when the tree was cut at 100,000 paths",
+          "facts.profile": "the profile: code, infra, or config",
+          "facts.tokens": "the startup guidance tokens split into root, imports, nested, and skills, with total, budget, and ceiling",
+          "facts.charts": "description, system, tags, and depends-on from charts show",
+          "report_updated": "true when the saved report's row was replaced; false when no report is saved, which also prints a note"
+        }
+      },
+      "errors": ["usage", "external", "module-version-unsupported", "unknown-repository"]
+    },
+    {
+      "name": "show",
+      "usage": "[--json]",
+      "summary": "Prints the saved report without checking; with no saved report, a hint or {\"report\": null}.",
+      "options": {
+        "type": "object",
+        "properties": {
+          "json": {
+            "type": "boolean",
+            "description": "print JSON instead of text"
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "fields": {
+          "checked_at": "when the last full check ran, as an ISO 8601 time",
+          "totals": "the number of repositories per status: fully_ready, ready, not_ready, check_failed, not_checked",
+          "repositories": "per repository: id, status, profile, passed, total, checks (name, kind, passed), guidance_tokens, a reason when not read, and checked_at",
+          "repositories[].status": "fully ready, ready, not ready, check failed, or not checked: not ready when a required check fails, ready when only recommended checks fail, fully ready when every check passes",
+          "repositories[].profile": "code, infra, or config, from the repository's Charts tags; it decides which checks apply and their kinds",
+          "repositories[].total": "the number of checks that apply in the profile; checks lists only those",
+          "repositories[].guidance_tokens": "the estimated startup guidance tokens, characters ÷ 4; null when the repository was not read",
+          "repositories[].checked_at": "when the row was checked, as an ISO 8601 time; a full check gives every row the report's checked_at",
+          "report": "null when no report has been saved"
+        }
+      },
+      "errors": ["usage"]
+    },
+    {
+      "name": "log",
+      "usage": "[--date <YYYY-MM-DD>] [--json]",
+      "summary": "Prints the Lookout log of today, or of a kept earlier UTC day: one line per record; with --json, the stored lines.",
+      "options": {
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string",
+            "description": "a UTC day, YYYY-MM-DD, of the last 14 days that has a log file; the default is today"
+          },
+          "json": {
+            "type": "boolean",
+            "description": "print the stored JSON lines unchanged instead of readable lines"
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "fields": {
+          "text": "one line per record: Timestamp, the repository ID or lookout, the event name without lookout., and the Body",
+          "Timestamp": "with --json, per line: when the event happened, UTC, ISO 8601, to the second",
+          "SeverityText": "with --json, per line: INFO, WARN, or ERROR, fixed per event name",
+          "SeverityNumber": "with --json, per line: 9 for INFO, 13 for WARN, 17 for ERROR",
+          "Body": "with --json, per line: the sentence of the event",
+          "Attributes": "with --json, per line: event.name, lookout.command (check, suggest, or view), process.pid, repository.id for an event about one repository, and the event's own attributes"
+        }
+      },
+      "errors": ["usage"],
+      "events": [
+        {
+          "name": "lookout.repository.checked",
+          "severity": "INFO",
+          "summary": "A repository read ended fully ready, ready, not ready, or not checked.",
+          "attributes": ["repository.id", "status", "profile", "passed", "total", "duration_ms"],
+          "optional_attributes": ["reason", "truncated"]
+        },
+        {
+          "name": "lookout.repository.check_failed",
+          "severity": "WARN",
+          "summary": "A repository read ended check failed, with its full reason.",
+          "attributes": ["repository.id", "profile", "reason", "duration_ms"],
+          "optional_attributes": ["truncated"]
+        },
+        {
+          "name": "lookout.check.completed",
+          "severity": "INFO",
+          "summary": "check or check <id> read its repositories and saved the report.",
+          "attributes": ["repository.count", "duration_ms"],
+          "optional_attributes": [
+            "repository.id",
+            "totals.fully_ready",
+            "totals.ready",
+            "totals.not_ready",
+            "totals.check_failed",
+            "totals.not_checked"
+          ]
+        },
+        {
+          "name": "lookout.check.failed",
+          "severity": "ERROR",
+          "summary": "check or check <id> ended with an error before it saved.",
+          "attributes": ["error.code", "duration_ms"],
+          "optional_attributes": ["repository.id"]
+        },
+        {
+          "name": "lookout.suggest.completed",
+          "severity": "INFO",
+          "summary": "suggest read one repository and printed its suggestions.",
+          "attributes": ["repository.id", "report_updated", "duration_ms"],
+          "optional_attributes": []
+        },
+        {
+          "name": "lookout.suggest.failed",
+          "severity": "ERROR",
+          "summary": "suggest ended with an error.",
+          "attributes": ["error.code", "duration_ms"],
+          "optional_attributes": ["repository.id"]
+        },
+        {
+          "name": "lookout.view.check.failed",
+          "severity": "ERROR",
+          "summary": "The view's check child failed, with its whole standard error.",
+          "attributes": ["process.command_args", "stderr"],
+          "optional_attributes": ["exit.code", "signal", "truncated"]
+        },
+        {
+          "name": "lookout.view.fix.failed",
+          "severity": "ERROR",
+          "summary": "The view's fix child failed, with its whole standard error.",
+          "attributes": ["repository.id", "stderr"],
+          "optional_attributes": ["exit.code", "signal", "truncated"]
+        },
+        {
+          "name": "lookout.view.fix.opened",
+          "severity": "INFO",
+          "summary": "The view's fix run opened a specify session.",
+          "attributes": ["repository.id", "space"],
+          "optional_attributes": []
+        }
+      ]
+    },
+    {
+      "name": "view",
+      "usage": "[--json]",
+      "summary": "Shows the saved report in the terminal; s checks every repository, c re-checks the selected one.",
+      "options": {
+        "type": "object",
+        "properties": {
+          "json": {
+            "type": "boolean",
+            "description": "print errors as JSON"
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "fields": {
+          "error": "the view prints nothing on standard output; with --json, an error as code, message, and details"
+        }
+      },
+      "errors": ["usage", "no-terminal"]
+    },
+    {
+      "name": "describe",
+      "usage": "[--json]",
+      "summary": "Describes the module, its error codes, and its commands; use --json.",
+      "options": {
+        "type": "object",
+        "properties": {
+          "json": {
+            "type": "boolean",
+            "description": "print JSON instead of text"
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "fields": {
+          "module": "the module name",
+          "version": "the module version",
+          "errors": "every error code with its exit code and meaning",
+          "commands": "every command with its usage, summary, options, output fields, and error codes"
+        }
+      },
+      "errors": ["usage"]
+    },
+    {
+      "name": "--version",
+      "usage": "[--json]",
+      "summary": "Prints the module name and version.",
+      "options": {
+        "type": "object",
+        "properties": {
+          "json": {
+            "type": "boolean",
+            "description": "print JSON instead of text"
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "fields": {
+          "module": "the module name, lookout",
+          "version": "the module version"
+        }
+      },
+      "errors": ["usage"]
+    }
+  ]
+}

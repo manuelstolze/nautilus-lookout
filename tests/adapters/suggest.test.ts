@@ -18,7 +18,8 @@ import { chartsRunner, writeFakeCharts, type Catalogs } from "./fake-charts.ts";
 import { fakeTreeGit } from "../readiness/fake-git.ts";
 
 /** A Git that serves `files` as the default branch of any clone or local ref. */
-const treeGit = (files: Record<string, string>, links: Record<string, string> = {}): GitRunner => fakeTreeGit(files, links);
+const treeGit = (files: Record<string, string>, links: Record<string, string> = {}): GitRunner =>
+  fakeTreeGit(files, links);
 
 const INDEX = [
   "- [CONTRIBUTING.md](CONTRIBUTING.md): read before you commit.",
@@ -70,7 +71,10 @@ type Run = { code: number; stdout: string; stderr: string };
 type RunOptions = { environment?: Environment; git?: GitRunner; now?: string };
 
 async function withSuggest(
-  body: (run: (args: string[], options?: RunOptions) => Promise<Run>, paths: { state: string; charts: string; directory: string }) => Promise<void>,
+  body: (
+    run: (args: string[], options?: RunOptions) => Promise<Run>,
+    paths: { state: string; charts: string; directory: string },
+  ) => Promise<void>,
   catalogs: Catalogs = CATALOGS,
   details: Record<string, Record<string, unknown>> = CHARTS_DETAILS,
 ): Promise<void> {
@@ -81,24 +85,31 @@ async function withSuggest(
     const temporaryDirectory = join(directory, "tmp");
     await mkdir(temporaryDirectory);
     const state = join(directory, "state");
-    await body(async (args, options = {}) => {
-      let stdout = "";
-      let stderr = "";
-      const dependencies: CliDependencies = {
-        info: { module: "lookout", version: "1.2.0" },
-        runner: chartsRunner(),
-        environment: options.environment ?? { NAUTILUS_CHARTS: charts },
-        homeDirectory: directory,
-        stateDirectory: state,
-        readers: { temporaryDirectory, git: options.git ?? treeGit(NOT_READY) },
-        now: () => new Date(options.now ?? "2026-11-28T12:00:00.000Z"),
-        stdout: (text) => { stdout += text; },
-        stderr: (text) => { stderr += text; },
-      };
-      const code = await runCli(args, dependencies);
-      assert.deepEqual(await readdir(temporaryDirectory), [], "no temporary clone is left");
-      return { code, stdout, stderr };
-    }, { state, charts, directory });
+    await body(
+      async (args, options = {}) => {
+        let stdout = "";
+        let stderr = "";
+        const dependencies: CliDependencies = {
+          info: { module: "lookout", version: "1.2.0" },
+          runner: chartsRunner(),
+          environment: options.environment ?? { NAUTILUS_CHARTS: charts },
+          homeDirectory: directory,
+          stateDirectory: state,
+          readers: { temporaryDirectory, git: options.git ?? treeGit(NOT_READY) },
+          now: () => new Date(options.now ?? "2026-11-28T12:00:00.000Z"),
+          stdout: (text) => {
+            stdout += text;
+          },
+          stderr: (text) => {
+            stderr += text;
+          },
+        };
+        const code = await runCli(args, dependencies);
+        assert.deepEqual(await readdir(temporaryDirectory), [], "no temporary clone is left");
+        return { code, stdout, stderr };
+      },
+      { state, charts, directory },
+    );
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
@@ -111,7 +122,16 @@ describe("lookout suggest: missing checks", () => {
       assert.equal(result.code, 0, result.stderr);
       const output = JSON.parse(result.stdout);
       assert.deepEqual(Object.keys(output), [
-        "id", "status", "profile", "passed", "total", "guidance_tokens", "checked_at", "missing", "facts", "report_updated",
+        "id",
+        "status",
+        "profile",
+        "passed",
+        "total",
+        "guidance_tokens",
+        "checked_at",
+        "missing",
+        "facts",
+        "report_updated",
       ]);
       assert.deepEqual(Object.keys(output.facts), ["guidance", "scripts", "languages", "profile", "tokens", "charts"]);
       assert.equal(output.id, "alpha");
@@ -122,10 +142,22 @@ describe("lookout suggest: missing checks", () => {
       const agentsTokens = tokens(NOT_READY_AGENTS.length);
       assert.equal(output.guidance_tokens, agentsTokens);
       assert.deepEqual(output.facts.tokens, {
-        root: agentsTokens, imports: 0, nested: 0, skills: 0, total: agentsTokens, budget: 3000, ceiling: 6000,
+        root: agentsTokens,
+        imports: 0,
+        nested: 0,
+        skills: 0,
+        total: agentsTokens,
+        budget: 3000,
+        ceiling: 6000,
       });
       assert.deepEqual(output.missing, [
-        { check: "guidance", kind: "required", path: "AGENTS.md and CLAUDE.md", hint: FIX_HINTS.guidance, details: ["CLAUDE.md is missing"] },
+        {
+          check: "guidance",
+          kind: "required",
+          path: "AGENTS.md and CLAUDE.md",
+          hint: FIX_HINTS.guidance,
+          details: ["CLAUDE.md is missing"],
+        },
         {
           check: "glossary",
           kind: "required",
@@ -158,36 +190,39 @@ describe("lookout suggest: missing checks", () => {
       const result = await run(["suggest", "alpha"]);
       assert.equal(result.code, 0, result.stderr);
       const agentsTokens = tokens(NOT_READY_AGENTS.length);
-      assert.equal(result.stdout, [
-        "Repository: alpha",
-        "Status: not ready, 7/11 passed",
-        "Profile: code",
-        "",
-        "Missing:",
-        "- guidance (required, path AGENTS.md and CLAUDE.md)",
-        `  ${FIX_HINTS.guidance}`,
-        "  · CLAUDE.md is missing",
-        "- glossary (required, path GLOSSARY.md or GLOSSARY-MAP.md)",
-        `  ${FIX_HINTS.glossary}`,
-        "  · GLOSSARY.md and GLOSSARY-MAP.md are missing or empty",
-        "- skills (recommended, path .agents/skills/ or .claude/skills/)",
-        `  ${FIX_HINTS.skills}`,
-        "  · found no SKILL.md with name and description",
-        "- guidance-index (recommended, path AGENTS.md)",
-        `  ${FIX_HINTS["guidance-index"]}`,
-        "  · AGENTS.md lacks a link to GLOSSARY.md or GLOSSARY-MAP.md with a hint on when to read it",
-        "",
-        "Facts:",
-        "Guidance: README.md, CONTRIBUTING.md, AGENTS.md; ADR files: 1; docs: none",
-        `Guidance tokens: ${agentsTokens} of 3000 budget, 6000 ceiling; root ${agentsTokens}, imports 0, nested 0, skills 0`,
-        "Scripts: package.json: test",
-        "Languages: Markdown 5, TypeScript 1",
-        "Charts: system platform; tags api, typescript; depends on beta",
-        "Description: The alpha service",
-        "",
-        NO_SAVED_REPORT_NOTE,
-        "",
-      ].join("\n"));
+      assert.equal(
+        result.stdout,
+        [
+          "Repository: alpha",
+          "Status: not ready, 7/11 passed",
+          "Profile: code",
+          "",
+          "Missing:",
+          "- guidance (required, path AGENTS.md and CLAUDE.md)",
+          `  ${FIX_HINTS.guidance}`,
+          "  · CLAUDE.md is missing",
+          "- glossary (required, path GLOSSARY.md or GLOSSARY-MAP.md)",
+          `  ${FIX_HINTS.glossary}`,
+          "  · GLOSSARY.md and GLOSSARY-MAP.md are missing or empty",
+          "- skills (recommended, path .agents/skills/ or .claude/skills/)",
+          `  ${FIX_HINTS.skills}`,
+          "  · found no SKILL.md with name and description",
+          "- guidance-index (recommended, path AGENTS.md)",
+          `  ${FIX_HINTS["guidance-index"]}`,
+          "  · AGENTS.md lacks a link to GLOSSARY.md or GLOSSARY-MAP.md with a hint on when to read it",
+          "",
+          "Facts:",
+          "Guidance: README.md, CONTRIBUTING.md, AGENTS.md; ADR files: 1; docs: none",
+          `Guidance tokens: ${agentsTokens} of 3000 budget, 6000 ceiling; root ${agentsTokens}, imports 0, nested 0, skills 0`,
+          "Scripts: package.json: test",
+          "Languages: Markdown 5, TypeScript 1",
+          "Charts: system platform; tags api, typescript; depends on beta",
+          "Description: The alpha service",
+          "",
+          NO_SAVED_REPORT_NOTE,
+          "",
+        ].join("\n"),
+      );
     });
   });
 
@@ -215,15 +250,23 @@ describe("lookout suggest: missing checks", () => {
     await withSuggest(async (run) => {
       const all = await run(["suggest", "alpha"], { git: allGit() });
       assert.equal(all.code, 0, all.stderr);
-      assert.match(all.stdout, /^Repository: alpha\nStatus: fully ready, 11\/11 passed\nProfile: code\n\nNothing to suggest\.\n\nFacts:\n/);
+      assert.match(
+        all.stdout,
+        /^Repository: alpha\nStatus: fully ready, 11\/11 passed\nProfile: code\n\nNothing to suggest\.\n\nFacts:\n/,
+      );
       const allJson = JSON.parse((await run(["suggest", "alpha", "--json"], { git: allGit() })).stdout);
       assert.deepEqual(allJson.missing, []);
 
       const withoutAdr = { ...ALL };
       delete withoutAdr["docs/adr/0001-first.md"];
-      const ready = JSON.parse((await run(["suggest", "alpha", "--json"], { git: treeGit(withoutAdr, ALL_LINKS) })).stdout);
+      const ready = JSON.parse(
+        (await run(["suggest", "alpha", "--json"], { git: treeGit(withoutAdr, ALL_LINKS) })).stdout,
+      );
       assert.equal(ready.status, "ready");
-      assert.deepEqual(ready.missing.map(({ check }: { check: string }) => check), ["adr"]);
+      assert.deepEqual(
+        ready.missing.map(({ check }: { check: string }) => check),
+        ["adr"],
+      );
     });
   });
 
@@ -255,7 +298,10 @@ describe("lookout suggest: the saved report", () => {
       assert.notEqual(JSON.stringify(row(after, "alpha")), JSON.stringify(row(before, "alpha")));
       assert.equal(JSON.stringify(row(after, "beta")), JSON.stringify(row(before, "beta")));
       assert.equal(after.checked_at, before.checked_at);
-      assert.deepEqual(after.repositories.map(({ id }: ReadinessRepository) => id), ["alpha", "beta"]);
+      assert.deepEqual(
+        after.repositories.map(({ id }: ReadinessRepository) => id),
+        ["alpha", "beta"],
+      );
       assert.equal((await run(["suggest", "alpha"])).stdout.includes(NO_SAVED_REPORT_NOTE), false);
     });
   });
@@ -312,7 +358,10 @@ describe("lookout suggest: errors and unreadable repositories", () => {
       assert.equal(saved.totals.check_failed, 1);
       const text = await run(["suggest", "alpha"], { git: failing });
       assert.equal(text.code, 0);
-      assert.equal(text.stdout, "Repository: alpha\nStatus: check failed, 0/11 passed\nProfile: code\nReason: fatal: repository not found\n");
+      assert.equal(
+        text.stdout,
+        "Repository: alpha\nStatus: check failed, 0/11 passed\nProfile: code\nReason: fatal: repository not found\n",
+      );
     });
   });
 
@@ -342,7 +391,9 @@ describe("lookout suggest: errors and unreadable repositories", () => {
           environment: { NAUTILUS_CHARTS: charts },
           homeDirectory: directory,
           stateDirectory: join(directory, "state"),
-          stdout: (text) => { stdout += text; },
+          stdout: (text) => {
+            stdout += text;
+          },
           stderr: () => {},
         });
         assert.equal(code, 4, version);
@@ -357,7 +408,11 @@ describe("lookout suggest: errors and unreadable repositories", () => {
 
   test("refuses a missing ID, a second ID, and unknown options", async () => {
     await withSuggest(async (run) => {
-      for (const args of [["suggest", "--json"], ["suggest", "alpha", "beta", "--json"], ["suggest", "alpha", "--all", "--json"]]) {
+      for (const args of [
+        ["suggest", "--json"],
+        ["suggest", "alpha", "beta", "--json"],
+        ["suggest", "alpha", "--all", "--json"],
+      ]) {
         const result = await run(args);
         assert.equal(result.code, 1, args.join(" "));
         assert.equal(JSON.parse(result.stdout).error.code, "usage");
@@ -367,7 +422,12 @@ describe("lookout suggest: errors and unreadable repositories", () => {
 });
 
 function runGit(command: string, args: string[], options: GitOptions) {
-  const result = spawnSync(command, args, { cwd: options.cwd, env: options.env, timeout: options.timeoutMs, encoding: "utf8" });
+  const result = spawnSync(command, args, {
+    cwd: options.cwd,
+    env: options.env,
+    timeout: options.timeoutMs,
+    encoding: "utf8",
+  });
   return { code: result.status ?? 1, stdout: result.stdout ?? "", stderr: result.stderr ?? "" };
 }
 
@@ -415,15 +475,21 @@ describe("lookout suggest: the checked repository stays unchanged", () => {
       await busyCheckout(repository);
       const catalogs = { private: [{ type: "repository", id: "local", "default-branch": "main" }] };
       const details = { local: { local_path: repository, local_path_status: "ok" } };
-      await withSuggest(async (run) => {
-        const before = snapshot(repository);
-        const result = await run(["suggest", "local", "--json"], { git: async (command, args, options) => runGit(command, args, options) });
-        assert.equal(result.code, 0, result.stderr);
-        const output = JSON.parse(result.stdout);
-        assert.equal(output.status, "not ready");
-        assert.deepEqual(output.facts.scripts, { "package.json": ["test"] });
-        assert.equal(snapshot(repository), before);
-      }, catalogs, details);
+      await withSuggest(
+        async (run) => {
+          const before = snapshot(repository);
+          const result = await run(["suggest", "local", "--json"], {
+            git: async (command, args, options) => runGit(command, args, options),
+          });
+          assert.equal(result.code, 0, result.stderr);
+          const output = JSON.parse(result.stdout);
+          assert.equal(output.status, "not ready");
+          assert.deepEqual(output.facts.scripts, { "package.json": ["test"] });
+          assert.equal(snapshot(repository), before);
+        },
+        catalogs,
+        details,
+      );
     } finally {
       await rm(directory, { recursive: true, force: true });
     }
@@ -444,24 +510,33 @@ describe("lookout suggest: the checked repository stays unchanged", () => {
       const catalogs = {
         private: [
           { type: "repository", id: "remote", remote: `file://${bare}`, "default-branch": "main" },
-          { type: "repository", id: "gone", remote: `file://${join(directory, "missing.git")}`, "default-branch": "main" },
+          {
+            type: "repository",
+            id: "gone",
+            remote: `file://${join(directory, "missing.git")}`,
+            "default-branch": "main",
+          },
         ],
       };
       const details = {
         remote: { local_path: checkout, local_path_status: "ok" },
         gone: { local_path: checkout, local_path_status: "ok" },
       };
-      await withSuggest(async (run) => {
-        const realGit: GitRunner = async (command, args, options) => runGit(command, args, options);
-        const before = snapshot(checkout);
-        const read = await run(["suggest", "remote", "--json"], { git: realGit });
-        assert.equal(read.code, 0, read.stderr);
-        assert.equal(JSON.parse(read.stdout).status, "not ready");
-        const failed = await run(["suggest", "gone", "--json"], { git: realGit });
-        assert.equal(failed.code, 0, failed.stderr);
-        assert.equal(JSON.parse(failed.stdout).status, "check failed");
-        assert.equal(snapshot(checkout), before);
-      }, catalogs, details);
+      await withSuggest(
+        async (run) => {
+          const realGit: GitRunner = async (command, args, options) => runGit(command, args, options);
+          const before = snapshot(checkout);
+          const read = await run(["suggest", "remote", "--json"], { git: realGit });
+          assert.equal(read.code, 0, read.stderr);
+          assert.equal(JSON.parse(read.stdout).status, "not ready");
+          const failed = await run(["suggest", "gone", "--json"], { git: realGit });
+          assert.equal(failed.code, 0, failed.stderr);
+          assert.equal(JSON.parse(failed.stdout).status, "check failed");
+          assert.equal(snapshot(checkout), before);
+        },
+        catalogs,
+        details,
+      );
     } finally {
       await rm(directory, { recursive: true, force: true });
     }
@@ -469,7 +544,10 @@ describe("lookout suggest: the checked repository stays unchanged", () => {
 });
 
 /** The checks whose hint differs between `suggest` and the view. */
-function hintMismatches(view: (name: string) => string | undefined, suggest: (name: string) => string | undefined): string[] {
+function hintMismatches(
+  view: (name: string) => string | undefined,
+  suggest: (name: string) => string | undefined,
+): string[] {
   return CHECK_NAMES.filter((name) => view(name) === undefined || view(name) !== suggest(name));
 }
 
@@ -492,22 +570,33 @@ describe("hint parity", () => {
   });
 
   test("the parity check fails when one consumer overrides one hint", () => {
-    const overridden = (name: string) => name === "skills" ? "Write some skills." : viewHint(name);
+    const overridden = (name: string) => (name === "skills" ? "Write some skills." : viewHint(name));
     assert.deepEqual(hintMismatches(overridden, suggestHint), ["skills"]);
-    assert.deepEqual(hintMismatches(viewHint, (name) => name === "readme" ? "Other." : suggestHint(name)), ["readme"]);
+    assert.deepEqual(
+      hintMismatches(viewHint, (name) => (name === "readme" ? "Other." : suggestHint(name))),
+      ["readme"],
+    );
   });
 });
 
 describe("lookout suggest: the log", () => {
-  const read = async (state: string): Promise<Array<{ SeverityText: string; Body: string; Attributes: Record<string, any> }>> =>
-    (await readFile(join(state, "lookout-2026-11-28.jsonl"), "utf8")).split("\n").filter(Boolean).map((line) => JSON.parse(line));
+  const read = async (
+    state: string,
+  ): Promise<Array<{ SeverityText: string; Body: string; Attributes: Record<string, any> }>> =>
+    (await readFile(join(state, "lookout-2026-11-28.jsonl"), "utf8"))
+      .split("\n")
+      .filter(Boolean)
+      .map((line) => JSON.parse(line));
 
   test("logs one repository record and one closing record", async () => {
     await withSuggest(async (run, { state }) => {
       const result = await run(["suggest", "alpha", "--json"]);
       assert.equal(result.code, 0, result.stderr);
       const lines = await read(state);
-      assert.deepEqual(lines.map((line) => line.Attributes["event.name"]), ["lookout.repository.checked", "lookout.suggest.completed"]);
+      assert.deepEqual(
+        lines.map((line) => line.Attributes["event.name"]),
+        ["lookout.repository.checked", "lookout.suggest.completed"],
+      );
       assert.ok(lines.every((line) => line.Attributes["lookout.command"] === "suggest"));
       assert.equal(lines[0]!.Attributes["repository.id"], "alpha");
       assert.equal(typeof lines[0]!.Attributes.duration_ms, "number");

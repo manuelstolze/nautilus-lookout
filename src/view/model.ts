@@ -42,7 +42,13 @@ export function checkLabel(name: string): string {
 
 // The statuses in the overview's pill order, which is also the order of the
 // status filter keys 1 to 5.
-export const STATUS_ORDER: readonly ReadinessStatus[] = ["fully ready", "ready", "not ready", "check failed", "not checked"];
+export const STATUS_ORDER: readonly ReadinessStatus[] = [
+  "fully ready",
+  "ready",
+  "not ready",
+  "check failed",
+  "not checked",
+];
 
 // The statuses of a checked repository, in the stacked bar's order.
 export const CHECKED_STATUSES: readonly ReadinessStatus[] = ["fully ready", "ready", "not ready"];
@@ -102,7 +108,10 @@ export type KindCount = { passed: number; total: number };
 
 // A repository's passed and total checks of each kind.
 export function kindCounts(repository: Pick<ReadinessRepository, "checks">): Record<CheckKind, KindCount> {
-  const result: Record<CheckKind, KindCount> = { required: { passed: 0, total: 0 }, recommended: { passed: 0, total: 0 } };
+  const result: Record<CheckKind, KindCount> = {
+    required: { passed: 0, total: 0 },
+    recommended: { passed: 0, total: 0 },
+  };
   for (const check of repository.checks) {
     result[check.kind].total += 1;
     if (check.passed) result[check.kind].passed += 1;
@@ -121,7 +130,11 @@ export function readinessAge(checkedAt: string, now = new Date()): string {
 
 // A row's own age, only when it was checked at another time than the report,
 // as after `lookout check <id>`.
-export function rowAge(repository: Pick<ReadinessRepository, "checked_at">, report: Pick<ReadinessReport, "checked_at">, now = new Date()): string | undefined {
+export function rowAge(
+  repository: Pick<ReadinessRepository, "checked_at">,
+  report: Pick<ReadinessReport, "checked_at">,
+  now = new Date(),
+): string | undefined {
   if (Date.parse(repository.checked_at) === Date.parse(report.checked_at)) return undefined;
   return readinessAge(repository.checked_at, now);
 }
@@ -154,9 +167,7 @@ export function screenArea(state: Pick<ViewState, "width" | "height">): { width:
 
 // The check that the view runs as a child: none, running, or failed with
 // its last error line.
-export type CheckState =
-  | { status: "idle" | "checking" }
-  | { status: "error"; reason: string };
+export type CheckState = { status: "idle" | "checking" } | { status: "error"; reason: string };
 
 // A notice in the status bar after a fix run: until a time in milliseconds,
 // or, without one, until the next key.
@@ -204,7 +215,9 @@ export type ViewState = {
   color: boolean;
 };
 
-export function initialState(options: Pick<ViewState, "report" | "width" | "height" | "color"> & Partial<ViewState>): ViewState {
+export function initialState(
+  options: Pick<ViewState, "report" | "width" | "height" | "color"> & Partial<ViewState>,
+): ViewState {
   return {
     selected: null,
     detail: false,
@@ -229,9 +242,11 @@ export function filtersActive(state: Pick<ViewState, "statusFilter" | "textFilte
 // selected statuses and the IDs that contain the text, in any case.
 export function visibleRows(state: Pick<ViewState, "report" | "statusFilter" | "textFilter">): ReadinessRow[] {
   const text = state.textFilter.toLocaleLowerCase();
-  return readinessRows(state.report).filter(({ repository }) =>
-    (state.statusFilter.length === 0 || state.statusFilter.includes(repository.status)) &&
-    (text === "" || repository.id.toLocaleLowerCase().includes(text)));
+  return readinessRows(state.report).filter(
+    ({ repository }) =>
+      (state.statusFilter.length === 0 || state.statusFilter.includes(repository.status)) &&
+      (text === "" || repository.id.toLocaleLowerCase().includes(text)),
+  );
 }
 
 // The list heading: the number of rows, as `<shown> of <total>` while a
@@ -245,12 +260,16 @@ export function listTitle(state: Pick<ViewState, "report" | "statusFilter" | "te
 
 // The selected repository ID: the stored one while the list shows it,
 // otherwise the first row.
-export function selectedId(state: Pick<ViewState, "report" | "selected" | "statusFilter" | "textFilter">): string | null {
+export function selectedId(
+  state: Pick<ViewState, "report" | "selected" | "statusFilter" | "textFilter">,
+): string | null {
   const rows = visibleRows(state);
-  return rows.some((row) => row.repository.id === state.selected) ? state.selected : rows[0]?.repository.id ?? null;
+  return rows.some((row) => row.repository.id === state.selected) ? state.selected : (rows[0]?.repository.id ?? null);
 }
 
-export function selectedRepository(state: Pick<ViewState, "report" | "selected" | "statusFilter" | "textFilter">): ReadinessRepository | undefined {
+export function selectedRepository(
+  state: Pick<ViewState, "report" | "selected" | "statusFilter" | "textFilter">,
+): ReadinessRepository | undefined {
   const id = selectedId(state);
   return state.report?.repositories.find((repository) => repository.id === id);
 }
@@ -262,7 +281,11 @@ export function applyRefresh(state: ViewState, report: ReadinessReport | undefin
   const next = { ...state, report };
   const kept = report?.repositories.some((repository) => repository.id === state.selected) ?? false;
   const selected = kept ? state.selected : selectedId(next);
-  return { ...next, selected, detailScroll: selectedId({ ...next, selected }) === selectedId(state) ? state.detailScroll : 0 };
+  return {
+    ...next,
+    selected,
+    detailScroll: selectedId({ ...next, selected }) === selectedId(state) ? state.detailScroll : 0,
+  };
 }
 
 // Scrolls the detail no further than its last page.
@@ -277,10 +300,7 @@ export function detailOpen(state: Pick<ViewState, "detail" | "width">): boolean 
 }
 
 export type ViewEffect =
-  | { type: "quit" }
-  | { type: "check" }
-  | { type: "recheck"; id: string }
-  | { type: "fix"; id: string };
+  { type: "quit" } | { type: "check" } | { type: "recheck"; id: string } | { type: "fix"; id: string };
 
 export type KeyResult = { state: ViewState; effect?: ViewEffect };
 
@@ -314,7 +334,10 @@ function toggleStatus(state: ViewState, status: ReadinessStatus): ViewState {
 function selectRow(state: ViewState, index: (current: number, count: number) => number): ViewState {
   const rows = visibleRows(state);
   if (rows.length === 0) return state;
-  const current = Math.max(0, rows.findIndex((row) => row.repository.id === selectedId(state)));
+  const current = Math.max(
+    0,
+    rows.findIndex((row) => row.repository.id === selectedId(state)),
+  );
   const next = Math.max(0, Math.min(rows.length - 1, index(current, rows.length)));
   return { ...state, selected: rows[next].repository.id, detailScroll: 0 };
 }
@@ -336,7 +359,8 @@ function textFilterKey(state: ViewState, key: string): KeyResult {
   if (key.toLocaleLowerCase() === "backspace" || key === "\u007f" || key === "\b") {
     return { state: refilter(state, { ...state, textFilter: Array.from(state.textFilter).slice(0, -1).join("") }) };
   }
-  if (Array.from(key).length === 1 && key >= " ") return { state: refilter(state, { ...state, textFilter: state.textFilter + key }) };
+  if (Array.from(key).length === 1 && key >= " ")
+    return { state: refilter(state, { ...state, textFilter: state.textFilter + key }) };
   return { state };
 }
 
@@ -378,7 +402,9 @@ export function handleKey(current: ViewState, key: string, geometry: Geometry): 
   if (detailOpen(state)) {
     // Esc and q leave the single layout's detail screen.
     if (isEscape(key) || lower === "q") return { state: { ...state, detail: false, detailScroll: 0 } };
-    const scroll = (value: number) => ({ state: { ...state, detailScroll: Math.max(0, Math.min(geometry.detailMaxScroll, value)) } });
+    const scroll = (value: number) => ({
+      state: { ...state, detailScroll: Math.max(0, Math.min(geometry.detailMaxScroll, value)) },
+    });
     const page = Math.max(1, screenArea(state).height - 1);
     if (lower === "up" || lower === "k") return scroll(state.detailScroll - 1);
     if (lower === "down" || lower === "j") return scroll(state.detailScroll + 1);
@@ -397,7 +423,8 @@ export function handleKey(current: ViewState, key: string, geometry: Geometry): 
   }
   if (key === "/") return { state: { ...state, textEditing: true } };
   if (Object.hasOwn(STATUS_KEYS, key)) return { state: toggleStatus(state, STATUS_KEYS[key]) };
-  if (key === "0") return state.statusFilter.length > 0 ? { state: refilter(state, { ...state, statusFilter: [] }) } : { state };
+  if (key === "0")
+    return state.statusFilter.length > 0 ? { state: refilter(state, { ...state, statusFilter: [] }) } : { state };
   if (isEnter(key)) {
     const id = selectedId(state);
     if (layoutFor(state.width) !== "single" || !id) return { state };
@@ -418,7 +445,8 @@ export type TerminalKey = { name?: string; ctrl?: boolean; shift?: boolean };
 // The key name the model reads for a key from the terminal.
 export function terminalKey(text: string | undefined, key: TerminalKey): string {
   if (key.ctrl && key.name === "c") return "ctrl-c";
-  switch (key.name) {
+  const name = key.name ?? "";
+  switch (name) {
     case "up":
     case "down":
     case "pageup":
@@ -426,8 +454,8 @@ export function terminalKey(text: string | undefined, key: TerminalKey): string 
     case "escape":
     case "return":
     case "backspace":
-      return key.name === "return" ? "enter" : key.name;
+      return name === "return" ? "enter" : name;
     default:
-      return text || key.name || "";
+      return text || name;
   }
 }

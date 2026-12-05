@@ -50,14 +50,17 @@ describe("startup guidance size", () => {
   });
 
   test("adds the name and description of every agent skill, each skill once", async () => {
-    const view = memoryRepoView({
-      ".agents/skills/review/SKILL.md": skill("review", 150),
-      ".agents/skills/engineering/plan/SKILL.md": skill("plan", 250),
-      ".agents/skills/broken/SKILL.md": "---\nname: broken\n---\n",
-      ".claude/skills/review/SKILL.md": skill("review", 150),
-    }, {
-      ".claude/skills/plan": "../../.agents/skills/engineering/plan",
-    });
+    const view = memoryRepoView(
+      {
+        ".agents/skills/review/SKILL.md": skill("review", 150),
+        ".agents/skills/engineering/plan/SKILL.md": skill("plan", 250),
+        ".agents/skills/broken/SKILL.md": "---\nname: broken\n---\n",
+        ".claude/skills/review/SKILL.md": skill("review", 150),
+      },
+      {
+        ".claude/skills/plan": "../../.agents/skills/engineering/plan",
+      },
+    );
     const skills = await agentSkills(view);
     assert.deepEqual(skills.map((found) => found.name).sort(), ["plan", "review", "review"]);
     const size = await guidanceSize(view);

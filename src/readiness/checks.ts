@@ -48,7 +48,8 @@ export const GLOSSARY_FILES = ["GLOSSARY.md", "GLOSSARY-MAP.md"] as const;
 /** Whether `CLAUDE.md` is a symbolic link to `AGENTS.md` or imports it with `@AGENTS.md`. */
 async function claudeLoadsAgents(view: RepoView): Promise<boolean> {
   const agents = await view.resolve("AGENTS.md");
-  if (agents !== undefined && await view.resolve("CLAUDE.md") === agents && view.mode("CLAUDE.md") === "120000") return true;
+  if (agents !== undefined && (await view.resolve("CLAUDE.md")) === agents && view.mode("CLAUDE.md") === "120000")
+    return true;
   const claude = await view.read("CLAUDE.md");
   return claude !== undefined && imports(claude).some((path) => resolveTarget("CLAUDE.md", path) === "AGENTS.md");
 }
@@ -59,9 +60,11 @@ async function guidanceCheck({ view }: CheckContext): Promise<CheckOutcome> {
   if (!agents) details.push("AGENTS.md is missing or empty");
   const linked = await claudeLoadsAgents(view);
   if (!linked) {
-    details.push(view.exists("CLAUDE.md")
-      ? "CLAUDE.md neither is a symbolic link to AGENTS.md nor contains @AGENTS.md"
-      : "CLAUDE.md is missing");
+    details.push(
+      view.exists("CLAUDE.md")
+        ? "CLAUDE.md neither is a symbolic link to AGENTS.md nor contains @AGENTS.md"
+        : "CLAUDE.md is missing",
+    );
   }
   return pass(agents && linked, details);
 }
@@ -95,7 +98,10 @@ async function verifySources(view: RepoView): Promise<VerifySources> {
 
 /** Whether a command names a script, target, recipe, script file, or known wrapper that the repository has. */
 export function commandMatches(command: string, sources: VerifySources): boolean {
-  const words = command.replace(/^(?:[A-Z_][A-Z0-9_]*=\S*\s+)+/, "").split(/\s+/).filter(Boolean);
+  const words = command
+    .replace(/^(?:[A-Z_][A-Z0-9_]*=\S*\s+)+/, "")
+    .split(/\s+/)
+    .filter(Boolean);
   const [first, second, third] = words;
   if (first === undefined) return false;
   const { scripts, targets, recipes, view } = sources;
@@ -121,7 +127,9 @@ function offeredCommands({ scripts, targets, recipes, view }: VerifySources): st
     ...(scripts ?? []).map((name) => `npm run ${name}`),
     ...(targets ?? []).map((name) => `make ${name}`),
     ...(recipes ?? []).map((name) => `just ${name}`),
-    ...Object.entries(WRAPPERS).filter(([, needed]) => view.exists(needed)).map(([wrapper]) => wrapper),
+    ...Object.entries(WRAPPERS)
+      .filter(([, needed]) => view.exists(needed))
+      .map(([wrapper]) => wrapper),
     ...(view.exists("package.json") ? ["npx nx"] : []),
   ];
 }
@@ -130,7 +138,11 @@ async function verifyCommandCheck({ view }: CheckContext): Promise<CheckOutcome>
   const sources = await verifySources(view);
   const named = commands((await view.read("AGENTS.md")) ?? "");
   const matched = named.filter((command) => commandMatches(command, sources));
-  if (matched.length > 0) return pass(true, matched.map((command) => `AGENTS.md names ${command}`));
+  if (matched.length > 0)
+    return pass(
+      true,
+      matched.map((command) => `AGENTS.md names ${command}`),
+    );
   const offered = offeredCommands(sources);
   return pass(false, [offered.length === 0 ? "found no commands in the repository" : `found: ${offered.join(", ")}`]);
 }
@@ -138,7 +150,7 @@ async function verifyCommandCheck({ view }: CheckContext): Promise<CheckOutcome>
 /** Whether a resolved link target is a file or a folder in the tree. */
 async function targetExists(view: RepoView, path: string): Promise<boolean> {
   if (path === "" || path === ".") return true;
-  return await view.resolve(path) !== undefined || view.exists(`${path}/`);
+  return (await view.resolve(path)) !== undefined || view.exists(`${path}/`);
 }
 
 async function linksCheck({ view }: CheckContext): Promise<CheckOutcome> {
@@ -147,7 +159,8 @@ async function linksCheck({ view }: CheckContext): Promise<CheckOutcome> {
     const text = await view.read(file);
     if (text === undefined) continue;
     for (const target of relativeLinks(text)) {
-      if (!await targetExists(view, resolveTarget(file, target))) broken.push(`${file} links ${target}, which does not exist`);
+      if (!(await targetExists(view, resolveTarget(file, target))))
+        broken.push(`${file} links ${target}, which does not exist`);
     }
   }
   return pass(broken.length === 0, broken);
@@ -155,14 +168,18 @@ async function linksCheck({ view }: CheckContext): Promise<CheckOutcome> {
 
 /** Whether `AGENTS.md` links one of `targets` on a line that says more than the link. */
 function indexes(text: string, targets: readonly string[]): boolean {
-  return linkLines(text).some((line) =>
-    line.targets.some((target) => targets.includes(resolveTarget("AGENTS.md", target))) && /\p{L}{2,}/u.test(line.rest));
+  return linkLines(text).some(
+    (line) =>
+      line.targets.some((target) => targets.includes(resolveTarget("AGENTS.md", target))) &&
+      /\p{L}{2,}/u.test(line.rest),
+  );
 }
 
 async function guidanceIndexCheck({ view, profile }: CheckContext): Promise<CheckOutcome> {
   const text = (await view.read("AGENTS.md")) ?? "";
   const missing: string[] = [];
-  if (!indexes(text, ["CONTRIBUTING.md"])) missing.push("AGENTS.md lacks a link to CONTRIBUTING.md with a hint on when to read it");
+  if (!indexes(text, ["CONTRIBUTING.md"]))
+    missing.push("AGENTS.md lacks a link to CONTRIBUTING.md with a hint on when to read it");
   if (checkKind("glossary", profile) !== null && !indexes(text, GLOSSARY_FILES)) {
     missing.push("AGENTS.md lacks a link to GLOSSARY.md or GLOSSARY-MAP.md with a hint on when to read it");
   }
@@ -176,23 +193,26 @@ function sizeCheck(limit: "budget" | "ceiling"): Check {
   };
 }
 
-const nonEmptyFile = (path: string): Check => async ({ view }) =>
-  unless(await view.nonEmpty(path), [`${path} is missing or empty`]);
+const nonEmptyFile =
+  (path: string): Check =>
+  async ({ view }) =>
+    unless(await view.nonEmpty(path), [`${path} is missing or empty`]);
 
 /** Each check, as a pure function over the repository view. */
 const CHECKS: Readonly<Record<CheckName, Check>> = {
   readme: nonEmptyFile("README.md"),
   contributing: nonEmptyFile("CONTRIBUTING.md"),
   guidance: guidanceCheck,
-  glossary: async ({ view }) => unless(
-    await view.nonEmpty("GLOSSARY.md") || await view.nonEmpty("GLOSSARY-MAP.md"),
-    ["GLOSSARY.md and GLOSSARY-MAP.md are missing or empty"],
-  ),
+  glossary: async ({ view }) =>
+    unless((await view.nonEmpty("GLOSSARY.md")) || (await view.nonEmpty("GLOSSARY-MAP.md")), [
+      "GLOSSARY.md and GLOSSARY-MAP.md are missing or empty",
+    ]),
   "verify-command": verifyCommandCheck,
   "guidance-ceiling": sizeCheck("ceiling"),
   links: linksCheck,
   adr: async ({ view }) => unless(view.exists("docs/adr/"), ["docs/adr/ holds no file"]),
-  skills: async ({ view }) => unless((await agentSkills(view)).length > 0, ["found no SKILL.md with name and description"]),
+  skills: async ({ view }) =>
+    unless((await agentSkills(view)).length > 0, ["found no SKILL.md with name and description"]),
   "guidance-index": guidanceIndexCheck,
   "guidance-budget": sizeCheck("budget"),
 };
@@ -225,5 +245,9 @@ export async function evaluate(view: RepoView, profile: Profile): Promise<Evalua
 
 /** The checks of a repository that was not read: every applicable check, none passed. */
 export function unreadChecks(profile: Profile): ReadinessCheck[] {
-  return applicableChecks(profile).map((name) => ({ name, kind: checkKind(name, profile) ?? "recommended", passed: false }));
+  return applicableChecks(profile).map((name) => ({
+    name,
+    kind: checkKind(name, profile) ?? "recommended",
+    passed: false,
+  }));
 }

@@ -11,12 +11,14 @@ export const FIX_HINTS: Readonly<Record<CheckName, string>> = {
   guidance: "Add a non-empty AGENTS.md, and make CLAUDE.md a symbolic link to it or import it with @AGENTS.md.",
   glossary: "Add a non-empty GLOSSARY.md or GLOSSARY-MAP.md at the repository root.",
   "verify-command": "Name the command that verifies work, such as `npm test`, in backticks in AGENTS.md.",
-  "guidance-ceiling": "Shrink the startup guidance below the ceiling: move detail out of AGENTS.md and its imports into linked docs.",
+  "guidance-ceiling":
+    "Shrink the startup guidance below the ceiling: move detail out of AGENTS.md and its imports into linked docs.",
   links: "Fix or remove the relative links in README.md, CONTRIBUTING.md, and AGENTS.md that point to missing files.",
   adr: "Add at least one file to docs/adr/.",
   skills: "Add an agent skill: a SKILL.md with name and description frontmatter in .agents/skills/<name>/.",
   "guidance-index": "Link CONTRIBUTING.md and the glossary from AGENTS.md, each with a hint on when to read it.",
-  "guidance-budget": "Shrink the startup guidance to the budget: keep AGENTS.md an index and link detail instead of importing it.",
+  "guidance-budget":
+    "Shrink the startup guidance to the budget: keep AGENTS.md an index and link detail instead of importing it.",
 };
 
 /** The path or folder each check looks at. */

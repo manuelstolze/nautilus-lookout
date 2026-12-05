@@ -10,7 +10,6 @@ import { join, resolve } from "node:path";
 import { describe, test } from "node:test";
 import { writeReadiness, type ReadinessReport } from "../../src/readiness/readiness-file.ts";
 import type { ModuleLocation } from "../../src/readiness/types.ts";
-import type { CheckChild } from "../../src/view/check.ts";
 import { runView, type ViewOptions } from "../../src/view/app.ts";
 import type { ViewState } from "../../src/view/model.ts";
 import { FakeChild } from "./fake-child.ts";
@@ -39,7 +38,9 @@ async function runInTerminal(
   let stdout = "";
   let stderr = "";
   const states: ViewState[] = [];
-  const press = (text: string, name = text) => { process.stdin.emit("keypress", text, { name }); };
+  const press = (text: string, name = text) => {
+    process.stdin.emit("keypress", text, { name });
+  };
   let started = false;
   process.stdin.isTTY = true;
   process.stdout.isTTY = true;
@@ -65,8 +66,13 @@ async function runInTerminal(
       bridge: async () => undefined,
       ...options,
       environment: { NO_COLOR: "" },
-      fail: (_code, message) => { stderr += `${message}\n`; return 1; },
-      onDraw: (state) => { states.push(state); },
+      fail: (_code, message) => {
+        stderr += `${message}\n`;
+        return 1;
+      },
+      onDraw: (state) => {
+        states.push(state);
+      },
     });
     return { code, stdout, stderr, states, rawAfter: process.stdin.isRaw };
   } finally {
@@ -90,8 +96,17 @@ async function withState(body: (directory: string) => Promise<void>): Promise<vo
   }
 }
 
-function withRow(report: ReadinessReport, id: string, change: Partial<ReadinessReport["repositories"][number]>): ReadinessReport {
-  return { ...report, repositories: report.repositories.map((repository) => repository.id === id ? { ...repository, ...change } : repository) };
+function withRow(
+  report: ReadinessReport,
+  id: string,
+  change: Partial<ReadinessReport["repositories"][number]>,
+): ReadinessReport {
+  return {
+    ...report,
+    repositories: report.repositories.map((repository) =>
+      repository.id === id ? { ...repository, ...change } : repository,
+    ),
+  };
 }
 
 describe("lookout view in a terminal", () => {
@@ -99,17 +114,27 @@ describe("lookout view in a terminal", () => {
     await withState(async (directory) => {
       writeReadiness(directory, statusReport("2026-11-27T12:00:00.000Z"));
       const before = await readdir(directory);
-      const result = await runInTerminal({ stateDirectory: directory, check: { spawn: () => { throw new Error("no check"); } } }, async (press, states) => {
-        press("j", "down");
-        await wait(50);
-        assert.equal(states.at(-1)?.selected, "outlook-sync");
-        // gamma moves after outlook-sync, and a new repository comes first.
-        const next = statusReport("2026-11-28T12:00:00.000Z");
-        next.repositories.push({ ...next.repositories[4], id: "aardvark", checked_at: next.checked_at });
-        writeReadiness(directory, withRow(next, "gamma", { status: "ready" }));
-        await wait(2_300);
-        press("q");
-      });
+      const result = await runInTerminal(
+        {
+          stateDirectory: directory,
+          check: {
+            spawn: () => {
+              throw new Error("no check");
+            },
+          },
+        },
+        async (press, states) => {
+          press("j", "down");
+          await wait(50);
+          assert.equal(states.at(-1)?.selected, "outlook-sync");
+          // gamma moves after outlook-sync, and a new repository comes first.
+          const next = statusReport("2026-11-28T12:00:00.000Z");
+          next.repositories.push({ ...next.repositories[4], id: "aardvark", checked_at: next.checked_at });
+          writeReadiness(directory, withRow(next, "gamma", { status: "ready" }));
+          await wait(2_300);
+          press("q");
+        },
+      );
       assert.equal(result.code, 0, result.stderr);
       const last = result.states.at(-1);
       assert.equal(last?.report?.checked_at, "2026-11-28T12:00:00.000Z");
@@ -128,24 +153,37 @@ describe("lookout view in a terminal", () => {
       writeReadiness(directory, statusReport("2026-11-27T12:00:00.000Z"));
       const child = new FakeChild();
       const calls: string[][] = [];
-      const result = await runInTerminal({
-        stateDirectory: directory,
-        check: { command: "lookout", spawn: (_command, args) => { calls.push(args); return child as unknown as CheckChild; } },
-      }, async (press, states) => {
-        press("s");
-        await wait(20);
-        assert.deepEqual(states.at(-1)?.check, { status: "checking" });
-        press("s");
-        press("c");
-        await wait(20);
-        assert.deepEqual(calls, [["check", "--json"]]);
-        writeReadiness(directory, statusReport("2026-11-28T12:00:00.000Z"));
-        child.exit(0);
-        await wait(50);
-        assert.deepEqual(states.at(-1)?.check, { status: "idle" });
-        assert.equal(states.at(-1)?.report?.checked_at, "2026-11-28T12:00:00.000Z", "the report is read again on exit");
-        press("q");
-      });
+      const result = await runInTerminal(
+        {
+          stateDirectory: directory,
+          check: {
+            command: "lookout",
+            spawn: (_command, args) => {
+              calls.push(args);
+              return child;
+            },
+          },
+        },
+        async (press, states) => {
+          press("s");
+          await wait(20);
+          assert.deepEqual(states.at(-1)?.check, { status: "checking" });
+          press("s");
+          press("c");
+          await wait(20);
+          assert.deepEqual(calls, [["check", "--json"]]);
+          writeReadiness(directory, statusReport("2026-11-28T12:00:00.000Z"));
+          child.exit(0);
+          await wait(50);
+          assert.deepEqual(states.at(-1)?.check, { status: "idle" });
+          assert.equal(
+            states.at(-1)?.report?.checked_at,
+            "2026-11-28T12:00:00.000Z",
+            "the report is read again on exit",
+          );
+          press("q");
+        },
+      );
       assert.equal(result.code, 0, result.stderr);
       assert.match(result.stdout, /Checking agent readiness… showing the last result\./);
       assert.match(result.stdout, /checking… · /);
@@ -158,21 +196,33 @@ describe("lookout view in a terminal", () => {
       writeReadiness(directory, saved);
       const child = new FakeChild();
       const calls: string[][] = [];
-      const result = await runInTerminal({
-        stateDirectory: directory,
-        check: { command: "lookout", spawn: (_command, args) => { calls.push(args); return child as unknown as CheckChild; } },
-      }, async (press, states) => {
-        press("3");
-        press("c");
-        await wait(20);
-        assert.deepEqual(calls, [["check", "gamma", "--json"]]);
-        writeReadiness(directory, withRow(saved, "gamma", { status: "ready", checked_at: "2026-11-28T08:00:00.000Z" }));
-        child.exit(0);
-        await wait(50);
-        const gamma = states.at(-1)?.report?.repositories.find((repository) => repository.id === "gamma");
-        assert.deepEqual([gamma?.status, gamma?.checked_at], ["ready", "2026-11-28T08:00:00.000Z"]);
-        press("q");
-      });
+      const result = await runInTerminal(
+        {
+          stateDirectory: directory,
+          check: {
+            command: "lookout",
+            spawn: (_command, args) => {
+              calls.push(args);
+              return child;
+            },
+          },
+        },
+        async (press, states) => {
+          press("3");
+          press("c");
+          await wait(20);
+          assert.deepEqual(calls, [["check", "gamma", "--json"]]);
+          writeReadiness(
+            directory,
+            withRow(saved, "gamma", { status: "ready", checked_at: "2026-11-28T08:00:00.000Z" }),
+          );
+          child.exit(0);
+          await wait(50);
+          const gamma = states.at(-1)?.report?.repositories.find((repository) => repository.id === "gamma");
+          assert.deepEqual([gamma?.status, gamma?.checked_at], ["ready", "2026-11-28T08:00:00.000Z"]);
+          press("q");
+        },
+      );
       assert.equal(result.code, 0, result.stderr);
     });
   });
@@ -181,18 +231,21 @@ describe("lookout view in a terminal", () => {
     await withState(async (directory) => {
       writeReadiness(directory, statusReport());
       const child = new FakeChild();
-      const result = await runInTerminal({
-        stateDirectory: directory,
-        check: { spawn: () => child as unknown as CheckChild },
-      }, async (press, states) => {
-        press("s");
-        await wait(20);
-        child.stderr.emit("data", "starting\nCharts is not available at charts\n");
-        child.exit(1);
-        await wait(50);
-        assert.deepEqual(states.at(-1)?.check, { status: "error", reason: "Charts is not available at charts" });
-        press("q");
-      });
+      const result = await runInTerminal(
+        {
+          stateDirectory: directory,
+          check: { spawn: () => child },
+        },
+        async (press, states) => {
+          press("s");
+          await wait(20);
+          child.stderr.emit("data", "starting\nCharts is not available at charts\n");
+          child.exit(1);
+          await wait(50);
+          assert.deepEqual(states.at(-1)?.check, { status: "error", reason: "Charts is not available at charts" });
+          press("q");
+        },
+      );
       assert.equal(result.code, 0, result.stderr);
       assert.match(result.stdout, /Readiness check failed: Charts is not available at charts/);
     });
@@ -203,18 +256,21 @@ describe("lookout view in a terminal", () => {
       writeReadiness(directory, statusReport());
       const child = new FakeChild();
       let exited = false;
-      const result = await runInTerminal({
-        stateDirectory: directory,
-        check: { spawn: () => child as unknown as CheckChild },
-      }, async (press) => {
-        press("s");
-        await wait(20);
-        press("q");
-        await wait(100);
-        assert.deepEqual(child.killCalls, ["SIGTERM"]);
-        exited = true;
-        child.exit(null, "SIGTERM");
-      });
+      const result = await runInTerminal(
+        {
+          stateDirectory: directory,
+          check: { spawn: () => child },
+        },
+        async (press) => {
+          press("s");
+          await wait(20);
+          press("q");
+          await wait(100);
+          assert.deepEqual(child.killCalls, ["SIGTERM"]);
+          exited = true;
+          child.exit(null, "SIGTERM");
+        },
+      );
       assert.equal(exited, true, "the view waited for the child");
       assert.equal(result.code, 0, result.stderr);
       assert.equal(result.rawAfter, false);
@@ -228,7 +284,14 @@ describe("the view's log records", () => {
   type Written = { name: string; body: string; attributes: Record<string, unknown> };
   const recorder = () => {
     const written: Written[] = [];
-    return { written, log: { write: (name: string, body: string, attributes: Record<string, unknown> = {}) => { written.push({ name, body, attributes }); } } };
+    return {
+      written,
+      log: {
+        write: (name: string, body: string, attributes: Record<string, unknown> = {}) => {
+          written.push({ name, body, attributes });
+        },
+      },
+    };
   };
 
   test("a failed check child logs its whole stderr, exit code, and arguments, while the notice shows the last line", async () => {
@@ -236,19 +299,22 @@ describe("the view's log records", () => {
       writeReadiness(directory, statusReport());
       const child = new FakeChild();
       const { written, log } = recorder();
-      const result = await runInTerminal({
-        stateDirectory: directory,
-        log,
-        check: { spawn: () => child as unknown as CheckChild },
-      }, async (press, states) => {
-        press("s");
-        await wait(20);
-        child.stderr.emit("data", "line one\nline two\nCharts is not available at charts\n");
-        child.exit(1);
-        await wait(50);
-        assert.deepEqual(states.at(-1)?.check, { status: "error", reason: "Charts is not available at charts" });
-        press("q");
-      });
+      const result = await runInTerminal(
+        {
+          stateDirectory: directory,
+          log,
+          check: { spawn: () => child },
+        },
+        async (press, states) => {
+          press("s");
+          await wait(20);
+          child.stderr.emit("data", "line one\nline two\nCharts is not available at charts\n");
+          child.exit(1);
+          await wait(50);
+          assert.deepEqual(states.at(-1)?.check, { status: "error", reason: "Charts is not available at charts" });
+          press("q");
+        },
+      );
       assert.equal(result.code, 0, result.stderr);
       assert.equal(written.length, 1);
       assert.equal(written[0]?.name, "lookout.view.check.failed");
@@ -263,29 +329,45 @@ describe("the view's log records", () => {
       writeReadiness(directory, statusReport("2026-11-27T12:00:00.000Z"));
       const children: FakeChild[] = [];
       const { written, log } = recorder();
-      const result = await runInTerminal({
-        stateDirectory: directory,
-        log,
-        bridge: async () => BRIDGE,
-        fix: { spawn: () => { const child = new FakeChild(); children.push(child); return child as unknown as CheckChild; } },
-      }, async (press) => {
-        await wait(20);
-        press("2");
-        press("f");
-        await wait(20);
-        children[0]?.stderr.emit("data", "bridge says\nno local path\n");
-        children[0]?.exit(1);
-        await wait(30);
-        press("f");
-        await wait(20);
-        children[1]?.stdout.emit("data", '{"repository":"Lookbook","space":"nautilus-lookbook"}');
-        children[1]?.exit(0);
-        await wait(30);
-        press("q");
-      });
+      const result = await runInTerminal(
+        {
+          stateDirectory: directory,
+          log,
+          bridge: async () => BRIDGE,
+          fix: {
+            spawn: () => {
+              const child = new FakeChild();
+              children.push(child);
+              return child;
+            },
+          },
+        },
+        async (press) => {
+          await wait(20);
+          press("2");
+          press("f");
+          await wait(20);
+          children[0]?.stderr.emit("data", "bridge says\nno local path\n");
+          children[0]?.exit(1);
+          await wait(30);
+          press("f");
+          await wait(20);
+          children[1]?.stdout.emit("data", '{"repository":"Lookbook","space":"nautilus-lookbook"}');
+          children[1]?.exit(0);
+          await wait(30);
+          press("q");
+        },
+      );
       assert.equal(result.code, 0, result.stderr);
-      assert.deepEqual(written.map((entry) => entry.name), ["lookout.view.fix.failed", "lookout.view.fix.opened"]);
-      assert.deepEqual(written[0]?.attributes, { "repository.id": "Lookbook", "exit.code": 1, stderr: "bridge says\nno local path\n" });
+      assert.deepEqual(
+        written.map((entry) => entry.name),
+        ["lookout.view.fix.failed", "lookout.view.fix.opened"],
+      );
+      assert.deepEqual(written[0]?.attributes, {
+        "repository.id": "Lookbook",
+        "exit.code": 1,
+        stderr: "bridge says\nno local path\n",
+      });
       assert.deepEqual(written[1]?.attributes, { "repository.id": "Lookbook", space: "nautilus-lookbook" });
     });
   });
@@ -296,25 +378,28 @@ describe("the view's log records", () => {
       const checkChild = new FakeChild();
       const fixChild = new FakeChild();
       const { written, log } = recorder();
-      await runInTerminal({
-        stateDirectory: directory,
-        log,
-        bridge: async () => BRIDGE,
-        check: { spawn: () => checkChild as unknown as CheckChild },
-        fix: { spawn: () => fixChild as unknown as CheckChild },
-      }, async (press) => {
-        await wait(20);
-        press("2");
-        press("s");
-        press("f");
-        await wait(20);
-        press("q");
-        await wait(50);
-        checkChild.stderr.emit("data", "terminated\n");
-        fixChild.stderr.emit("data", "terminated\n");
-        checkChild.exit(null, "SIGTERM");
-        fixChild.exit(null, "SIGTERM");
-      });
+      await runInTerminal(
+        {
+          stateDirectory: directory,
+          log,
+          bridge: async () => BRIDGE,
+          check: { spawn: () => checkChild },
+          fix: { spawn: () => fixChild },
+        },
+        async (press) => {
+          await wait(20);
+          press("2");
+          press("s");
+          press("f");
+          await wait(20);
+          press("q");
+          await wait(50);
+          checkChild.stderr.emit("data", "terminated\n");
+          fixChild.stderr.emit("data", "terminated\n");
+          checkChild.exit(null, "SIGTERM");
+          fixChild.exit(null, "SIGTERM");
+        },
+      );
       assert.deepEqual(written, []);
     });
   });
@@ -328,33 +413,47 @@ describe("the fix key in a terminal", () => {
       const fixChild = new FakeChild();
       const checkCalls: string[][] = [];
       const fixCalls: Array<[string, string[]]> = [];
-      const result = await runInTerminal({
-        stateDirectory: directory,
-        bridge: async () => BRIDGE,
-        check: { command: "lookout", spawn: (_command, args) => { checkCalls.push(args); return checkChild as unknown as CheckChild; } },
-        fix: { spawn: (command, args) => { fixCalls.push([command, args]); return fixChild as unknown as CheckChild; } },
-      }, async (press, states) => {
-        await wait(20);
-        assert.equal(states.at(-1)?.fixAvailable, true);
-        press("2");
-        press("s");
-        press("f");
-        await wait(20);
-        assert.deepEqual(checkCalls, [["check", "--json"]]);
-        assert.deepEqual(fixCalls, [["bridge", ["specify", "Lookbook", "--readiness", "--json"]]]);
-        assert.deepEqual([states.at(-1)?.check.status, states.at(-1)?.fixRunning], ["checking", true]);
-        press("j", "down");
-        press("0");
-        await wait(20);
-        assert.equal(states.at(-1)?.selected, "nautilus-lookout", "other keys keep working");
-        assert.deepEqual(states.at(-1)?.statusFilter, []);
-        fixChild.stdout.emit("data", '{"repository":"Lookbook","space":"nautilus-lookbook"}');
-        fixChild.exit(0);
-        checkChild.exit(0);
-        await wait(50);
-        assert.equal(states.at(-1)?.fixRunning, false);
-        press("q");
-      });
+      const result = await runInTerminal(
+        {
+          stateDirectory: directory,
+          bridge: async () => BRIDGE,
+          check: {
+            command: "lookout",
+            spawn: (_command, args) => {
+              checkCalls.push(args);
+              return checkChild;
+            },
+          },
+          fix: {
+            spawn: (command, args) => {
+              fixCalls.push([command, args]);
+              return fixChild;
+            },
+          },
+        },
+        async (press, states) => {
+          await wait(20);
+          assert.equal(states.at(-1)?.fixAvailable, true);
+          press("2");
+          press("s");
+          press("f");
+          await wait(20);
+          assert.deepEqual(checkCalls, [["check", "--json"]]);
+          assert.deepEqual(fixCalls, [["bridge", ["specify", "Lookbook", "--readiness", "--json"]]]);
+          assert.deepEqual([states.at(-1)?.check.status, states.at(-1)?.fixRunning], ["checking", true]);
+          press("j", "down");
+          press("0");
+          await wait(20);
+          assert.equal(states.at(-1)?.selected, "nautilus-lookout", "other keys keep working");
+          assert.deepEqual(states.at(-1)?.statusFilter, []);
+          fixChild.stdout.emit("data", '{"repository":"Lookbook","space":"nautilus-lookbook"}');
+          fixChild.exit(0);
+          checkChild.exit(0);
+          await wait(50);
+          assert.equal(states.at(-1)?.fixRunning, false);
+          press("q");
+        },
+      );
       assert.equal(result.code, 0, result.stderr);
     });
   });
@@ -363,26 +462,35 @@ describe("the fix key in a terminal", () => {
     await withState(async (directory) => {
       writeReadiness(directory, statusReport());
       const children: FakeChild[] = [];
-      const result = await runInTerminal({
-        stateDirectory: directory,
-        bridge: async () => BRIDGE,
-        fix: { spawn: () => { const child = new FakeChild(); children.push(child); return child as unknown as CheckChild; } },
-      }, async (press, states) => {
-        await wait(20);
-        press("2");
-        press("f");
-        press("f");
-        await wait(20);
-        assert.equal(children.length, 1, "a second f starts nothing");
-        children[0].stdout.emit("data", '{"repository":"beta","space":"nautilus-beta"}');
-        children[0].exit(0);
-        await wait(50);
-        const notice = states.at(-1)?.notice;
-        assert.equal(notice?.text, "specify session opened in nautilus-beta");
-        const remaining = (notice?.until ?? 0) - Date.now();
-        assert.ok(remaining > 4_500 && remaining <= 5_000, `about 5 seconds left: ${remaining}`);
-        press("q");
-      });
+      const result = await runInTerminal(
+        {
+          stateDirectory: directory,
+          bridge: async () => BRIDGE,
+          fix: {
+            spawn: () => {
+              const child = new FakeChild();
+              children.push(child);
+              return child;
+            },
+          },
+        },
+        async (press, states) => {
+          await wait(20);
+          press("2");
+          press("f");
+          press("f");
+          await wait(20);
+          assert.equal(children.length, 1, "a second f starts nothing");
+          children[0].stdout.emit("data", '{"repository":"beta","space":"nautilus-beta"}');
+          children[0].exit(0);
+          await wait(50);
+          const notice = states.at(-1)?.notice;
+          assert.equal(notice?.text, "specify session opened in nautilus-beta");
+          const remaining = (notice?.until ?? 0) - Date.now();
+          assert.ok(remaining > 4_500 && remaining <= 5_000, `about 5 seconds left: ${remaining}`);
+          press("q");
+        },
+      );
       assert.equal(result.code, 0, result.stderr);
       assert.match(result.stdout, /opening specify session…/);
       assert.match(result.stdout, /specify session opened in nautilus-beta/);
@@ -393,24 +501,27 @@ describe("the fix key in a terminal", () => {
     await withState(async (directory) => {
       writeReadiness(directory, statusReport());
       const child = new FakeChild();
-      const result = await runInTerminal({
-        stateDirectory: directory,
-        bridge: async () => BRIDGE,
-        fix: { spawn: () => child as unknown as CheckChild },
-      }, async (press, states) => {
-        await wait(20);
-        press("2");
-        press("f");
-        await wait(20);
-        child.stderr.emit("data", "Charts lists no local path for beta\nsecond line\n");
-        child.exit(1);
-        await wait(50);
-        assert.equal(states.at(-1)?.notice?.text, "bridge specify failed: Charts lists no local path for beta");
-        press("j", "down");
-        await wait(20);
-        assert.equal(states.at(-1)?.notice, undefined, "the next key clears the failure");
-        press("q");
-      });
+      const result = await runInTerminal(
+        {
+          stateDirectory: directory,
+          bridge: async () => BRIDGE,
+          fix: { spawn: () => child },
+        },
+        async (press, states) => {
+          await wait(20);
+          press("2");
+          press("f");
+          await wait(20);
+          child.stderr.emit("data", "Charts lists no local path for beta\nsecond line\n");
+          child.exit(1);
+          await wait(50);
+          assert.equal(states.at(-1)?.notice?.text, "bridge specify failed: Charts lists no local path for beta");
+          press("j", "down");
+          await wait(20);
+          assert.equal(states.at(-1)?.notice, undefined, "the next key clears the failure");
+          press("q");
+        },
+      );
       assert.equal(result.code, 0, result.stderr);
       assert.match(result.stdout, /bridge specify failed: Charts lists no local path for beta/);
     });
@@ -422,27 +533,30 @@ describe("the fix key in a terminal", () => {
       const checkChild = new FakeChild();
       const fixChild = new FakeChild();
       const exits: string[] = [];
-      const result = await runInTerminal({
-        stateDirectory: directory,
-        bridge: async () => BRIDGE,
-        check: { spawn: () => checkChild as unknown as CheckChild },
-        fix: { spawn: () => fixChild as unknown as CheckChild },
-      }, async (press) => {
-        await wait(20);
-        press("2");
-        press("s");
-        press("f");
-        await wait(20);
-        press("q");
-        await wait(100);
-        assert.deepEqual([checkChild.killCalls, fixChild.killCalls], [["SIGTERM"], ["SIGTERM"]]);
-        exits.push("check");
-        checkChild.exit(null, "SIGTERM");
-        await wait(100);
-        assert.deepEqual(exits, ["check"], "the view still waits for the fix child");
-        exits.push("fix");
-        fixChild.exit(null, "SIGTERM");
-      });
+      const result = await runInTerminal(
+        {
+          stateDirectory: directory,
+          bridge: async () => BRIDGE,
+          check: { spawn: () => checkChild },
+          fix: { spawn: () => fixChild },
+        },
+        async (press) => {
+          await wait(20);
+          press("2");
+          press("s");
+          press("f");
+          await wait(20);
+          press("q");
+          await wait(100);
+          assert.deepEqual([checkChild.killCalls, fixChild.killCalls], [["SIGTERM"], ["SIGTERM"]]);
+          exits.push("check");
+          checkChild.exit(null, "SIGTERM");
+          await wait(100);
+          assert.deepEqual(exits, ["check"], "the view still waits for the fix child");
+          exits.push("fix");
+          fixChild.exit(null, "SIGTERM");
+        },
+      );
       assert.deepEqual(exits, ["check", "fix"], "the view returned only after both exited");
       assert.equal(result.code, 0, result.stderr);
       assert.equal(result.rawAfter, false);
@@ -453,17 +567,25 @@ describe("the fix key in a terminal", () => {
     await withState(async (directory) => {
       writeReadiness(directory, statusReport());
       let spawned = false;
-      const result = await runInTerminal({
-        stateDirectory: directory,
-        fix: { spawn: () => { spawned = true; return new FakeChild() as unknown as CheckChild; } },
-      }, async (press, states) => {
-        await wait(20);
-        press("2");
-        press("f");
-        await wait(20);
-        assert.deepEqual([states.at(-1)?.fixAvailable, states.at(-1)?.fixRunning], [false, false]);
-        press("q");
-      });
+      const result = await runInTerminal(
+        {
+          stateDirectory: directory,
+          fix: {
+            spawn: () => {
+              spawned = true;
+              return new FakeChild();
+            },
+          },
+        },
+        async (press, states) => {
+          await wait(20);
+          press("2");
+          press("f");
+          await wait(20);
+          assert.deepEqual([states.at(-1)?.fixAvailable, states.at(-1)?.fixRunning], [false, false]);
+          press("q");
+        },
+      );
       assert.equal(result.code, 0, result.stderr);
       assert.equal(spawned, false);
       assert.doesNotMatch(result.stdout, /f fix/);
@@ -473,10 +595,17 @@ describe("the fix key in a terminal", () => {
 
 describe("lookout view without a terminal", () => {
   test("prints the reason and exits 3, or no-terminal with --json, without loading Ink", () => {
-    const text = spawnSync(process.execPath, ["--import", REFUSE_INK, SCRIPT, "view"], { cwd: PROJECT_ROOT, encoding: "utf8", stdio: ["pipe", "pipe", "pipe"] });
+    const text = spawnSync(process.execPath, ["--import", REFUSE_INK, SCRIPT, "view"], {
+      cwd: PROJECT_ROOT,
+      encoding: "utf8",
+      stdio: ["pipe", "pipe", "pipe"],
+    });
     assert.equal(text.status, 3);
     assert.equal(text.stderr, "lookout view needs an interactive terminal\n");
-    const json = spawnSync(process.execPath, ["--import", REFUSE_INK, SCRIPT, "view", "--json"], { cwd: PROJECT_ROOT, encoding: "utf8" });
+    const json = spawnSync(process.execPath, ["--import", REFUSE_INK, SCRIPT, "view", "--json"], {
+      cwd: PROJECT_ROOT,
+      encoding: "utf8",
+    });
     assert.equal(json.status, 3);
     assert.deepEqual(JSON.parse(json.stdout), {
       error: { code: "no-terminal", message: "lookout view needs an interactive terminal", details: {} },
@@ -484,7 +613,10 @@ describe("lookout view without a terminal", () => {
   });
 
   test("refuses unknown options and prints its usage with --help", () => {
-    const unknown = spawnSync(process.execPath, [SCRIPT, "view", "--all", "--json"], { cwd: PROJECT_ROOT, encoding: "utf8" });
+    const unknown = spawnSync(process.execPath, [SCRIPT, "view", "--all", "--json"], {
+      cwd: PROJECT_ROOT,
+      encoding: "utf8",
+    });
     assert.equal(unknown.status, 1);
     assert.equal(JSON.parse(unknown.stdout).error.code, "usage");
     const help = spawnSync(process.execPath, [SCRIPT, "view", "--help"], { cwd: PROJECT_ROOT, encoding: "utf8" });

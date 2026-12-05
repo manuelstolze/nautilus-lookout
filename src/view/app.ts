@@ -16,13 +16,14 @@ import { dirname, resolve } from "node:path";
 import { emitKeypressEvents } from "node:readline";
 import { fileURLToPath } from "node:url";
 import type { Instance } from "ink";
+import { runCommand, startProcess } from "../adapters/processes.ts";
 import { noopLog, type Log } from "../log/writer.ts";
 import { errorExitCode } from "../readiness/errors.ts";
 import { readReadiness, type ReadinessReport } from "../readiness/readiness-file.ts";
 import type { Environment, ModuleLocation } from "../readiness/types.ts";
 import { supportedBridge } from "../readiness/versions.ts";
 import { createCheckController, type CheckControllerOptions } from "./check.ts";
-import { createFixController, runCommand, type FixController, type FixControllerOptions, type FixResult } from "./fix.ts";
+import { createFixController, type FixController, type FixControllerOptions, type FixResult } from "./fix.ts";
 import {
   applyRefresh,
   clampDetailScroll,
@@ -51,12 +52,14 @@ export type ViewOptions = {
   // Prints an error as the command line does and returns the exit code.
   fail: (code: "no-terminal" | "external", message: string) => number;
   readReport?: () => ReadinessReport | undefined;
-  check?: CheckControllerOptions;
+  // The check child's command, process port, and kill, for tests; by default
+  // this Lookout's own command, started through the real process port.
+  check?: Partial<CheckControllerOptions>;
   // Finds a supported `bridge` once when the view starts; without one the
   // fix key is hidden and does nothing.
   bridge?: () => Promise<ModuleLocation | undefined>;
-  // The fix child's spawn and kill, for tests; the command comes from bridge.
-  fix?: Omit<FixControllerOptions, "command" | "prefix">;
+  // The fix child's process port and kill, for tests; the command comes from bridge.
+  fix?: Partial<Omit<FixControllerOptions, "command" | "prefix">>;
   // The Lookout log for the view's failed children and opened sessions.
   log?: Log;
   // Called with every state the view draws, for tests.
@@ -85,25 +88,33 @@ export async function runView(options: ViewOptions): Promise<number> {
   const readReport = options.readReport ?? (() => readReadiness(options.stateDirectory));
   const log = options.log ?? noopLog;
   const check = createCheckController({
+    spawn: startProcess,
     ...(options.check ?? { command: process.execPath, prefix: [LOOKOUT_BIN] }),
     onFailure: (failure) => {
-      log.write("lookout.view.check.failed", `The check child failed: ${failure.error ?? failure.stderr.trim().split(/\r?\n/).filter(Boolean).at(-1) ?? "no output"}`, {
-        "process.command_args": failure.args,
-        ...(failure.code === null ? {} : { "exit.code": failure.code }),
-        ...(failure.signal === null ? {} : { signal: failure.signal }),
-        stderr: failure.error === undefined ? failure.stderr : `${failure.stderr}${failure.error}`,
-      });
+      log.write(
+        "lookout.view.check.failed",
+        `The check child failed: ${failure.error ?? failure.stderr.trim().split(/\r?\n/).filter(Boolean).at(-1) ?? "no output"}`,
+        {
+          "process.command_args": failure.args,
+          ...(failure.code === null ? {} : { "exit.code": failure.code }),
+          ...(failure.signal === null ? {} : { signal: failure.signal }),
+          stderr: failure.error === undefined ? failure.stderr : `${failure.stderr}${failure.error}`,
+        },
+      );
     },
   });
   // The colour depth comes from COLORTERM, TERM, and NO_COLOR (ADR 0004).
   const depth = colorDepth(options.environment);
   if (depth !== "none") setColorDepth(depth);
-  let viewState = applyRefresh(initialState({
-    report: undefined,
-    width: output.columns || 80,
-    height: output.rows || 24,
-    color: depth !== "none",
-  }), readReport());
+  let viewState = applyRefresh(
+    initialState({
+      report: undefined,
+      width: output.columns || 80,
+      height: output.rows || 24,
+      color: depth !== "none",
+    }),
+    readReport(),
+  );
 
   return new Promise<number>((resolveResult) => {
     let restored = false;
@@ -262,10 +273,13 @@ export async function runView(options: ViewOptions): Promise<number> {
         });
         const notice = fixOpenedNotice(result.space, Date.now());
         viewState = { ...viewState, notice };
-        noticeTimer = setTimeout(() => {
-          if (viewState.notice === notice) viewState = { ...viewState, notice: undefined };
-          draw();
-        }, Math.max(0, (notice.until ?? 0) - Date.now()));
+        noticeTimer = setTimeout(
+          () => {
+            if (viewState.notice === notice) viewState = { ...viewState, notice: undefined };
+            draw();
+          },
+          Math.max(0, (notice.until ?? 0) - Date.now()),
+        );
       }
       draw();
     };
@@ -297,10 +311,18 @@ export async function runView(options: ViewOptions): Promise<number> {
       viewState = { ...viewState, width: output.columns || 80, height: output.rows || 24 };
       draw();
     };
-    const onSigint = () => { void requestStop(130); };
-    const onSigterm = () => { void requestStop(143); };
-    const onSighup = () => { void requestStop(129); };
-    const onUncaught = (error: unknown) => { void requestStop(UNEXPECTED_EXIT_CODE, error); };
+    const onSigint = () => {
+      void requestStop(130);
+    };
+    const onSigterm = () => {
+      void requestStop(143);
+    };
+    const onSighup = () => {
+      void requestStop(129);
+    };
+    const onUncaught = (error: unknown) => {
+      void requestStop(UNEXPECTED_EXIT_CODE, error);
+    };
 
     try {
       emitKeypressEvents(input);
@@ -318,25 +340,29 @@ export async function runView(options: ViewOptions): Promise<number> {
       // The Bridge is looked up once, after the first draw, so the view
       // never waits for it.
       const findBridge = options.bridge ?? (() => supportedBridge(options.environment, homedir(), runCommand));
-      void findBridge().then((location) => {
-        if (!location || finished || stopping) return;
-        fix = createFixController({
-          ...options.fix,
-          command: location.command,
-          prefix: location.args,
-          onFailure: (failure) => {
-            log.write("lookout.view.fix.failed", `The fix run for ${failure.id} failed`, {
-              "repository.id": failure.id,
-              ...(failure.code === null ? {} : { "exit.code": failure.code }),
-              ...(failure.signal === null ? {} : { signal: failure.signal }),
-              stderr: failure.error === undefined ? failure.stderr : `${failure.stderr}${failure.error}`,
-            });
-          },
-        });
-        draw();
-      }, () => {
-        // An unreadable Bridge leaves the fix key hidden.
-      });
+      void findBridge().then(
+        (location) => {
+          if (!location || finished || stopping) return;
+          fix = createFixController({
+            spawn: startProcess,
+            ...options.fix,
+            command: location.command,
+            prefix: location.args,
+            onFailure: (failure) => {
+              log.write("lookout.view.fix.failed", `The fix run for ${failure.id} failed`, {
+                "repository.id": failure.id,
+                ...(failure.code === null ? {} : { "exit.code": failure.code }),
+                ...(failure.signal === null ? {} : { signal: failure.signal }),
+                stderr: failure.error === undefined ? failure.stderr : `${failure.stderr}${failure.error}`,
+              });
+            },
+          });
+          draw();
+        },
+        () => {
+          // An unreadable Bridge leaves the fix key hidden.
+        },
+      );
     } catch (error) {
       void requestStop(UNEXPECTED_EXIT_CODE, error);
     }

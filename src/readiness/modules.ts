@@ -1,6 +1,8 @@
 import { accessSync, constants, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { delimiter, join, resolve } from "node:path";
+import { errorCode, isMissingFile } from "../adapters/files.ts";
+import { forwardedError, type ForwardedError } from "./errors.ts";
 import { record } from "./json.ts";
 import type { CommandResult, Environment, JsonRecord, ModuleLocation } from "./types.ts";
 
@@ -10,13 +12,18 @@ function expandPath(value: string, homeDirectory: string): string {
   return resolve(value);
 }
 
+// A PATH entry with no such file, a file in place of a folder, or a file
+// without execute permission is no command here; other errors are thrown.
+const NOT_A_COMMAND = new Set(["ENOENT", "ENOTDIR", "EACCES"]);
+
 function isExecutableFile(path: string): boolean {
   try {
     if (!statSync(path).isFile()) return false;
     accessSync(path, constants.X_OK);
     return true;
-  } catch {
-    return false;
+  } catch (error) {
+    if (isMissingFile(error) || NOT_A_COMMAND.has(errorCode(error) ?? "")) return false;
+    throw error;
   }
 }
 
@@ -34,8 +41,9 @@ function locateModule(name: string, environment: Environment, homeDirectory: str
     let available = false;
     try {
       available = statSync(script).isFile();
-    } catch {
+    } catch (error) {
       // A set override with no command is unavailable.
+      if (!isMissingFile(error) && errorCode(error) !== "ENOTDIR") throw error;
     }
     return { command: process.execPath, args: [script], available, overridden: true };
   }
@@ -49,18 +57,12 @@ function locateModule(name: string, environment: Environment, homeDirectory: str
 }
 
 /** Where the `charts` command is: a checkout named by `NAUTILUS_CHARTS`, or `charts` on `PATH`. */
-export function locateCharts(
-  environment: Environment = process.env,
-  homeDirectory = homedir(),
-): ModuleLocation {
+export function locateCharts(environment: Environment = process.env, homeDirectory = homedir()): ModuleLocation {
   return locateModule("charts", environment, homeDirectory);
 }
 
 /** Where the `bridge` command is, for the view's fix key: a checkout named by `NAUTILUS_BRIDGE`, or `bridge` on `PATH`. */
-export function locateBridge(
-  environment: Environment = process.env,
-  homeDirectory = homedir(),
-): ModuleLocation {
+export function locateBridge(environment: Environment = process.env, homeDirectory = homedir()): ModuleLocation {
   return locateModule("bridge", environment, homeDirectory);
 }
 
@@ -83,10 +85,10 @@ export function moduleTransport<Result extends CommandResult | Promise<CommandRe
 }
 
 /** A failed module command, with the module's own error code. */
-export type ModuleFailure = { code: string; message: string; details: JsonRecord };
+export type ModuleFailure = ForwardedError;
 
 function failureOf(code: string, message: string, details: JsonRecord = {}): ModuleFailure {
-  return { code, message, details };
+  return forwardedError(code, message, details);
 }
 
 export function moduleFailure(result: CommandResult, label: string): ModuleFailure {

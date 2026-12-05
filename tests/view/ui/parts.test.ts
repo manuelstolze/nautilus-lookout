@@ -1,7 +1,18 @@
 import assert from "node:assert/strict";
 import { after, before } from "node:test";
 import test from "node:test";
-import { barCells, h, Line, Pill, SelectedRow, StackedBar, StatusBar, Strip, Surface, titleText } from "../../../src/view/ui/parts.ts";
+import {
+  barCells,
+  h,
+  Line,
+  Pill,
+  SelectedRow,
+  StackedBar,
+  StatusBar,
+  Strip,
+  Surface,
+  titleText,
+} from "../../../src/view/ui/parts.ts";
 import { colorCode, setColorDepth, type Token } from "../../../src/view/ui/palette.ts";
 import { renderLines, styledChars, stylesAt } from "./render-lines.ts";
 
@@ -30,27 +41,63 @@ function everyPart(color: boolean): string[] {
     ...renderLines(h(Strip, { left: "left", right: "right", width: 20, tone: "surface1", color }), 20, 1),
     ...renderLines(h(Pill, { label: "queued", tone: "info", color }), 20, 1),
     ...renderLines(h(Line, { text: titleText("Lookout · agent readiness", 40, color), width: 40 }), 40, 1),
-    ...renderLines(h(StackedBar, { parts: [{ count: 3, tone: "success" }, { count: 0, tone: "warning" }, { count: 1, tone: "danger" }], width: 12, color }), 12, 1),
+    ...renderLines(
+      h(StackedBar, {
+        parts: [
+          { count: 3, tone: "success" },
+          { count: 0, tone: "warning" },
+          { count: 1, tone: "danger" },
+        ],
+        width: 12,
+        color,
+      }),
+      12,
+      1,
+    ),
     ...renderLines(h(SelectedRow, { text: "a row", width: 12, selected: true, color }), 12, 1),
     ...renderLines(h(StatusBar, statusBar), 40, 1),
   ];
 }
 
 test("a surface and a strip fill every cell of their width with their tone", () => {
-  const surface = renderLines(h(Surface, { lines: ["short", "\u001b[1mbold\u001b[0m text"], width: 16, height: 3, tone: "surface1", color: true }), 16, 3);
+  const surface = renderLines(
+    h(Surface, {
+      lines: ["short", "\u001b[1mbold\u001b[0m text"],
+      width: 16,
+      height: 3,
+      tone: "surface1",
+      color: true,
+    }),
+    16,
+    3,
+  );
   assert.deepEqual(surface.map(plain), [" short          ", " bold text      ", "                "]);
   for (const line of surface) {
     const chars = styledChars(line);
     assert.equal(chars.length, 16);
-    assert.ok(chars.every(({ styles }) => styles.has(bg("surface1"))), line);
+    assert.ok(
+      chars.every(({ styles }) => styles.has(bg("surface1"))),
+      line,
+    );
   }
   assert.ok(stylesAt(surface[1], "bold")?.has(1));
   assert.ok(!stylesAt(surface[1], "text")?.has(1), "a style inside ends before the fill goes on");
 
-  const [strip] = renderLines(h(Strip, { left: "2026-11-24", right: "on", width: 30, tone: "base", color: true }), 30, 1);
+  const [strip] = renderLines(
+    h(Strip, { left: "2026-11-24", right: "on", width: 30, tone: "base", color: true }),
+    30,
+    1,
+  );
   assert.equal(plain(strip), `2026-11-24${" ".repeat(18)}on`);
-  assert.ok(styledChars(strip).every(({ styles }) => styles.has(bg("base"))), strip);
-  const [cut] = renderLines(h(Strip, { left: "a long left text", right: "right", width: 12, tone: "base", color: false }), 12, 1);
+  assert.ok(
+    styledChars(strip).every(({ styles }) => styles.has(bg("base"))),
+    strip,
+  );
+  const [cut] = renderLines(
+    h(Strip, { left: "a long left text", right: "right", width: 12, tone: "base", color: false }),
+    12,
+    1,
+  );
   assert.equal(cut, "a lon… right");
 });
 
@@ -80,11 +127,23 @@ test("a stacked bar gives every non-zero part a cell and leaves zero parts out",
   assert.deepEqual(barCells([0, 0], 5), [0, 0]);
   assert.deepEqual(barCells([2, 5, 1], 1), [0, 1, 0], "one column goes to the largest part");
   assert.deepEqual(barCells([1, 1, 1], 2), [1, 1, 0]);
-  for (const counts of [[3, 0, 1], [7, 2, 9, 1], [1, 1, 1, 1]]) {
-    assert.equal(barCells(counts, 17).reduce((sum, cells) => sum + cells, 0), 17, counts.join(","));
+  for (const counts of [
+    [3, 0, 1],
+    [7, 2, 9, 1],
+    [1, 1, 1, 1],
+  ]) {
+    assert.equal(
+      barCells(counts, 17).reduce((sum, cells) => sum + cells, 0),
+      17,
+      counts.join(","),
+    );
   }
 
-  const parts = [{ count: 3, tone: "success" as const }, { count: 0, tone: "warning" as const }, { count: 1, tone: "danger" as const }];
+  const parts = [
+    { count: 3, tone: "success" as const },
+    { count: 0, tone: "warning" as const },
+    { count: 1, tone: "danger" as const },
+  ];
   const [noColor] = renderLines(h(StackedBar, { parts, width: 12, color: false }), 12, 1);
   assert.equal(noColor, `${"█".repeat(9)}${"░".repeat(3)}`);
   const [colored] = renderLines(h(StackedBar, { parts, width: 12, color: true }), 12, 1);
@@ -98,10 +157,17 @@ test("a stacked bar gives every non-zero part a cell and leaves zero parts out",
 });
 
 test("a selected row is filled with an accent bar with colour and has a pointer without", () => {
-  const [colored] = renderLines(h(SelectedRow, { text: "a \u001b[32mgreen\u001b[0m row", width: 16, selected: true, color: true }), 16, 1);
+  const [colored] = renderLines(
+    h(SelectedRow, { text: "a \u001b[32mgreen\u001b[0m row", width: 16, selected: true, color: true }),
+    16,
+    1,
+  );
   assert.equal(plain(colored), "▌ a green row   ");
   assert.ok(stylesAt(colored, "▌")?.has(fg("accent")));
-  assert.ok(styledChars(colored).every(({ styles }) => styles.has(bg("surface2"))), "the fill lasts after the styled part and fills the row");
+  assert.ok(
+    styledChars(colored).every(({ styles }) => styles.has(bg("surface2"))),
+    "the fill lasts after the styled part and fills the row",
+  );
   const [other] = renderLines(h(SelectedRow, { text: "a row", width: 16, selected: false, color: true }), 16, 1);
   assert.equal(other.trimEnd(), "  a row");
   assert.doesNotMatch(other, ANY_ESCAPE);
@@ -118,7 +184,10 @@ test("the status bar keeps the action and the pills and cuts the keys first", ()
   assert.equal(bar(30).trimEnd(), "↑↓ j/k move … · q quit [ready]");
   assert.equal(bar(16).trimEnd(), "q quit   [ready]");
   assert.equal(bar(10).trimEnd(), "[ready]");
-  assert.equal(renderLines(h(StatusBar, { ...props, pills: [], width: 40 }), 40, 1)[0].trimEnd(), "↑↓ j/k move · s check · q quit");
+  assert.equal(
+    renderLines(h(StatusBar, { ...props, pills: [], width: 40 }), 40, 1)[0].trimEnd(),
+    "↑↓ j/k move · s check · q quit",
+  );
   const [colored] = renderLines(h(StatusBar, { ...props, pills: [" ready "], color: true, width: 60 }), 60, 1);
   assert.ok(stylesAt(colored, "j/k")?.has(bg("surface1")));
   assert.ok(styledChars(colored).every(({ styles }) => styles.has(bg("surface1"))));

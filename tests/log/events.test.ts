@@ -6,13 +6,7 @@ const NOW = new Date("2026-12-04T10:11:12.987Z");
 
 test("a record has exactly the OpenTelemetry keys and a second-precision UTC timestamp", () => {
   const record = logRecord("lookout.check.completed", "done", { a: 1 }, NOW);
-  assert.deepEqual(Object.keys(record), [
-    "Timestamp",
-    "SeverityText",
-    "SeverityNumber",
-    "Body",
-    "Attributes",
-  ]);
+  assert.deepEqual(Object.keys(record), ["Timestamp", "SeverityText", "SeverityNumber", "Body", "Attributes"]);
   assert.match(record.Timestamp, /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/);
   assert.equal(record.Timestamp, "2026-12-04T10:11:12Z");
   assert.equal(record.Attributes["event.name"], "lookout.check.completed");

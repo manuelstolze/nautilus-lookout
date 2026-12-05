@@ -17,35 +17,51 @@ const refusingRunner: Runner = {
   },
 };
 
-async function inState(body: (directory: string, run: (args: string[], runner?: Runner, environment?: Environment) => Promise<{
-  code: number;
-  stdout: string;
-  stderr: string;
-}>) => Promise<void>): Promise<void> {
+async function inState(
+  body: (
+    directory: string,
+    run: (
+      args: string[],
+      runner?: Runner,
+      environment?: Environment,
+    ) => Promise<{
+      code: number;
+      stdout: string;
+      stderr: string;
+    }>,
+  ) => Promise<void>,
+): Promise<void> {
   const directory = await mkdtemp(join(tmpdir(), "lookout-show-test-"));
   try {
-    await body(directory, async (args, runner = refusingRunner, environment = { XDG_STATE_HOME: join(directory, "state") }) => {
-      let stdout = "";
-      let stderr = "";
-      const code = await runCli(args, {
-        info: { module: "lookout", version: "1.0.0" },
-        runner,
-        environment,
-        homeDirectory: join(directory, "home"),
-        readers: { git: noGit, temporaryDirectory: directory },
-        now: () => new Date("2026-11-28T12:00:00.000Z"),
-        stdout: (text) => { stdout += text; },
-        stderr: (text) => { stderr += text; },
-      });
-      return { code, stdout, stderr };
-    });
+    await body(
+      directory,
+      async (args, runner = refusingRunner, environment = { XDG_STATE_HOME: join(directory, "state") }) => {
+        let stdout = "";
+        let stderr = "";
+        const code = await runCli(args, {
+          info: { module: "lookout", version: "1.0.0" },
+          runner,
+          environment,
+          homeDirectory: join(directory, "home"),
+          readers: { git: noGit, temporaryDirectory: directory },
+          now: () => new Date("2026-11-28T12:00:00.000Z"),
+          stdout: (text) => {
+            stdout += text;
+          },
+          stderr: (text) => {
+            stderr += text;
+          },
+        });
+        return { code, stdout, stderr };
+      },
+    );
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
 }
 
 describe("lookout show", () => {
-  test("prints the hint, or {\"report\": null} with --json, and exits 0 when no report is saved", async () => {
+  test('prints the hint, or {"report": null} with --json, and exits 0 when no report is saved', async () => {
     await inState(async (_directory, run) => {
       assert.deepEqual(await run(["show"]), { code: 0, stdout: `${NO_REPORT_HINT}\n`, stderr: "" });
       assert.equal(NO_REPORT_HINT, "No readiness report yet; run `lookout check`.");
@@ -67,7 +83,12 @@ describe("lookout show", () => {
   test("prints the report that the last check saved, in the same text and JSON, without checking", async () => {
     await inState(async (directory, run) => {
       const charts = join(directory, "charts");
-      await writeFakeCharts(charts, { private: [{ type: "repository", id: "alpha" }, { type: "repository", id: "beta" }] });
+      await writeFakeCharts(charts, {
+        private: [
+          { type: "repository", id: "alpha" },
+          { type: "repository", id: "beta" },
+        ],
+      });
       const environment = { NAUTILUS_CHARTS: charts, XDG_STATE_HOME: join(directory, "state") };
       const checkedJson = await run(["check", "--json"], chartsRunner(), environment);
       assert.equal(checkedJson.code, 0, checkedJson.stderr);
@@ -80,13 +101,19 @@ describe("lookout show", () => {
       assert.equal(shownJson.stdout, checkedJson.stdout);
       const shown = JSON.parse(shownJson.stdout) as { checked_at: string; repositories: Array<{ checked_at: string }> };
       assert.ok(shown.repositories.every((repository) => repository.checked_at === shown.checked_at));
-      assert.equal(shownJson.stdout, await readFile(join(directory, "state", "nautilus-lookout", "readiness.json"), "utf8"));
+      assert.equal(
+        shownJson.stdout,
+        await readFile(join(directory, "state", "nautilus-lookout", "readiness.json"), "utf8"),
+      );
       assert.deepEqual(await run(["show"]), { code: 0, stdout: checkedText.stdout, stderr: "" });
-      assert.deepEqual(await run(["show"], refusingRunner, { XDG_STATE_HOME: join(directory, "state"), NO_COLOR: "" }), {
-        code: 0,
-        stdout: checkedPlain.stdout,
-        stderr: "",
-      });
+      assert.deepEqual(
+        await run(["show"], refusingRunner, { XDG_STATE_HOME: join(directory, "state"), NO_COLOR: "" }),
+        {
+          code: 0,
+          stdout: checkedPlain.stdout,
+          stderr: "",
+        },
+      );
     });
   });
 
@@ -108,7 +135,11 @@ describe("lookout show", () => {
     await inState(async (_directory, run) => {
       const result = await run(["show", "--all", "--json"]);
       assert.equal(result.code, 1);
-      assert.deepEqual(JSON.parse(result.stdout).error, { code: "usage", message: "unknown option: --all", details: {} });
+      assert.deepEqual(JSON.parse(result.stdout).error, {
+        code: "usage",
+        message: "unknown option: --all",
+        details: {},
+      });
     });
   });
 });

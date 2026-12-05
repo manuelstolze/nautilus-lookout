@@ -66,10 +66,7 @@ test("URL user information is replaced by ***", () => {
   logOf(dir).write("lookout.repository.check_failed", "failed", {
     reason: "clone https://user:token@example.com/r.git failed; ssh://git@host/x",
   });
-  assert.equal(
-    lines(dir)[0]!.Attributes.reason,
-    "clone https://***@example.com/r.git failed; ssh://***@host/x",
-  );
+  assert.equal(lines(dir)[0]!.Attributes.reason, "clone https://***@example.com/r.git failed; ssh://***@host/x");
 });
 
 test("the first record removes only log files older than the last 14 UTC days", () => {

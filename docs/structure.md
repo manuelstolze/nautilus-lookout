@@ -8,7 +8,11 @@ This document describes how nautilus-lookout is laid out and what its commands d
 bin/lookout.js          the `lookout` command: checks the Node version, then loads scripts/lookout.ts
 scripts/lookout.ts      the composition root: reads package.json, wires the process runner, environment, and home folder
 scripts/tag-version.mjs tags main with v<version> from package.json; run by .github/workflows/tag-version.yml
-src/adapters/cli.ts     the command line: the command table, dispatch, show, log, view, describe, and --version
+src/adapters/           the Lookout's edges: the command line, the argument parser, files, and processes
+  cli.ts                the command line: the command table, dispatch, show, log, view, describe, and --version
+  parser.ts             the shared argument parser on node:util parseArgs, which reads each command's options and positionals from the command table
+  files.ts              isMissingFile, the one test for a missing file that every file-system catch uses
+  processes.ts          a boundary file: the process port of `lookout view`, which starts the check and fix children and runs `bridge --version`
 src/log/                the Lookout log (ADR 0006)
   events.ts             LOG_EVENTS, the catalog of every lookout.* event, and the record form
   writer.ts             appends records to lookout-YYYY-MM-DD.jsonl in the state folder, caps and masks texts, and removes files older than 14 days
@@ -22,7 +26,7 @@ src/readiness/          the readiness check, which came from the Bridge
   guidance-size.ts      the startup guidance count in estimated tokens, and the agent skills
   hints.ts              the fix hint and path of each check, the one table that `suggest` and `lookout view` share
   facts.ts              the repository facts for `suggest`: guidance files, script names, languages, and the Charts context
-  readers.ts            temporary shallow clones and local default-branch refs (ADR 0002), and the RepoView that check and suggest share (ADR 0005)
+  readers.ts            a boundary file: temporary shallow clones and local default-branch refs (ADR 0002), and the RepoView that check and suggest share (ADR 0005)
   repo-view.ts          RepoView: the default branch's tree paths with their modes, capped at 100,000, symbolic links resolved inside the tree, and reads of single small files
   readiness-file.ts     the report's form, and reading and writing readiness.json
   charts.ts             the Charts commands: catalog list, find, and show
@@ -43,10 +47,12 @@ src/view/               `lookout view`, ported from the former Bridge readiness 
   ui/parts.ts           the shared parts drawn with Ink (ADR 0003)
   ui/text.ts            text helpers: widths in code points, cutting with `…`, and padding
 tests/                  node:test tests
-  adapters/             command tests through the CLI, with a fake Charts checkout
-  log/                  tests of the event catalog and the log writer
-  readiness/            tests of the checks, readers, facts, modules, and report file, partly carried over from the Bridge
-  view/                 tests of the view's model, drawing, children, and terminal session, partly carried over from the Bridge
+  architecture.test.ts  the boundary test: only the boundary files in CONTRIBUTING.md import node:child_process in src
+  fixtures/             the describe --json snapshot
+  adapters/             command tests through the CLI, with a fake Charts checkout, the parser tests, and the Runner contract suite
+  log/                  tests of the event catalog, the log writer, and the log reader
+  readiness/            tests of the checks, readers, facts, modules, and report file, partly carried over from the Bridge, and the Git contract suite
+  view/                 tests of the view's model, drawing, children, and terminal session, partly carried over from the Bridge, and the process contract suite
 docs/adr/               architecture decision records
 brand/                  the shared Nautilus brand and the Lookout icon
 .agents/skills/         the shared engineering skills; .claude/skills/ links to them

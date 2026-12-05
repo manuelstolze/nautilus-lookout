@@ -28,3 +28,4 @@ Each ADR with its status, as its frontmatter holds it:
 - [ADR 0006: The Lookout log follows the OpenTelemetry logs data model](0006-the-lookout-log-follows-the-opentelemetry-logs-data-model.md) (accepted)
 - [ADR 0007: Module documentation is self-contained](0007-module-documentation-is-self-contained.md) (accepted)
 - [ADR 0008: The Lookout reaches other modules only through their commands](0008-the-lookout-reaches-other-modules-only-through-their-commands.md) (accepted)
+- [ADR 0009: Lint with type-aware Oxlint](0009-lint-with-type-aware-oxlint.md) (accepted)

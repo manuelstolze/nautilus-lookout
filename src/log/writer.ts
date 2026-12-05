@@ -74,7 +74,7 @@ function removeOldFiles(stateDirectory: string, now: Date): void {
       try {
         unlinkSync(join(stateDirectory, entry));
       } catch {
-        // Skipped silently, like every log file error.
+        // Any error is skipped: an old file left behind must not stop the write.
       }
     }
   }
@@ -104,13 +104,10 @@ export function createLog(options: LogOptions): Log {
           try {
             removeOldFiles(options.stateDirectory, now);
           } catch {
-            // Skipped silently.
+            // Any error is skipped: a failed cleanup must not stop the record.
           }
         }
-        appendFileSync(
-          join(options.stateDirectory, logFileName(utcDate(now))),
-          `${JSON.stringify(record)}\n`,
-        );
+        appendFileSync(join(options.stateDirectory, logFileName(utcDate(now))), `${JSON.stringify(record)}\n`);
       } catch {
         // R7: a log that cannot be written never fails a command. A name
         // outside the catalog is caught by the catalog test, not at run time.

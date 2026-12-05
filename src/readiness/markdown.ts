@@ -131,5 +131,5 @@ function field(lines: readonly string[], key: string): string {
     return block.join(value.startsWith("|") ? "\n" : " ").trim();
   }
   const quoted = /^(["'])(.*)\1$/.exec(value);
-  return (quoted ? quoted[2] ?? "" : value).trim();
+  return (quoted ? (quoted[2] ?? "") : value).trim();
 }

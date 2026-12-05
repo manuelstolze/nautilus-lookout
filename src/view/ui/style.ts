@@ -82,7 +82,9 @@ export function barCells(counts: number[], width: number): number[] {
   const shown = counts.map((count, index) => ({ count: Math.max(0, count), index })).filter(({ count }) => count > 0);
   if (total === 0 || room === 0) return cells;
   if (room < shown.length) {
-    const largest = [...shown].sort((left, right) => right.count - left.count || left.index - right.index).slice(0, room);
+    const largest = [...shown]
+      .sort((left, right) => right.count - left.count || left.index - right.index)
+      .slice(0, room);
     for (const { index } of largest) cells[index] = 1;
     return cells;
   }
@@ -103,7 +105,10 @@ export function barCells(counts: number[], width: number): number[] {
 // A bar of the given width with one run of cells per part. With colour each
 // run is a block in its tone; without colour the runs use different shades.
 export function stackedBarText(parts: BarPart[], width: number, color: boolean): string {
-  const cells = barCells(parts.map(({ count }) => count), width);
+  const cells = barCells(
+    parts.map(({ count }) => count),
+    width,
+  );
   const used = cells.reduce((sum, count) => sum + count, 0);
   const runs = parts.map((part, index) => {
     if (cells[index] === 0) return "";
@@ -167,5 +172,7 @@ export function statusBarText({ keys, action, pills = [], width, color }: Status
   const room = width - visibleWidth(minimum) - 3;
   const prefix = room > 0 ? fitText(keys, room).trimEnd() : "";
   const left = prefix ? `${prefix} · ${action}` : action;
-  return fill(`${left}${" ".repeat(Math.max(right ? 1 : 0, width - visibleWidth(left) - visibleWidth(right)))}${right}`);
+  return fill(
+    `${left}${" ".repeat(Math.max(right ? 1 : 0, width - visibleWidth(left) - visibleWidth(right)))}${right}`,
+  );
 }
