@@ -418,7 +418,8 @@ export type TerminalKey = { name?: string; ctrl?: boolean; shift?: boolean };
 // The key name the model reads for a key from the terminal.
 export function terminalKey(text: string | undefined, key: TerminalKey): string {
   if (key.ctrl && key.name === "c") return "ctrl-c";
-  switch (key.name) {
+  const name = key.name ?? "";
+  switch (name) {
     case "up":
     case "down":
     case "pageup":
@@ -426,8 +427,8 @@ export function terminalKey(text: string | undefined, key: TerminalKey): string 
     case "escape":
     case "return":
     case "backspace":
-      return key.name === "return" ? "enter" : key.name;
+      return name === "return" ? "enter" : name;
     default:
-      return text || key.name || "";
+      return text || name;
   }
 }
