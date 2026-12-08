@@ -399,7 +399,7 @@ describe("lookout suggest: errors and unreadable repositories", () => {
         assert.equal(code, 4, version);
         const error = JSON.parse(stdout).error;
         assert.equal(error.code, "module-version-unsupported", version);
-        assert.deepEqual(error.details, { module: "charts", version, supported_range: "^4.0" });
+        assert.deepEqual(error.details, { module: "charts", version, supported_range: "^4.0 || ^0.1" });
       }
     } finally {
       await rm(directory, { recursive: true, force: true });

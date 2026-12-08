@@ -31,7 +31,7 @@ src/readiness/          the readiness check, which came from the Bridge
   readiness-file.ts     the report's form, and reading and writing readiness.json
   charts.ts             the Charts commands: catalog list, find, and show
   modules.ts            finding `charts` and `bridge` on PATH or through NAUTILUS_CHARTS and NAUTILUS_BRIDGE, and running them with --json
-  versions.ts           the supported ranges, Charts ^4.0 and Bridge ^3.1, and the version check
+  versions.ts           the supported ranges, Charts ^4.0 || ^0.1 and Bridge ^3.1, and the version check
   state.ts              the state folder, nautilus-lookout/, which holds readiness.json and the log files
   errors.ts             the error codes, their categories, and the exit code of each category
   json.ts               JSON helpers: reading a JSON object and parsing a module's --json output
@@ -83,7 +83,7 @@ A check that does not apply in the row's profile is marked `–`; a repository t
 {"checked_at": "2026-11-28T12:00:00.000Z", "totals": {"fully_ready": 0, "ready": 1, "not_ready": 0, "check_failed": 0, "not_checked": 0}, "repositories": [{"id": "alpha", "status": "ready", "profile": "code", "passed": 8, "total": 11, "checks": [{"name": "readme", "kind": "required", "passed": true}], "guidance_tokens": 2400, "checked_at": "2026-11-28T12:00:00.000Z"}]}
 ```
 
-The `checks` list holds every check that applies in the row's profile, and `total` counts them; the example shortens it. `guidance_tokens` is null when the repository was not read. Every row has its own `checked_at`; a full check gives every row the report's `checked_at`. A report saved by Lookout 1.x counts as no report. `check` saves the report as `readiness.json` in `$XDG_STATE_HOME/nautilus-lookout/`, or in `~/.local/state/nautilus-lookout/` when `XDG_STATE_HOME` is not set, and replaces the previous report. When Charts is missing or its version is outside `^4.0`, `check` prints the reason and exits with code 4. A completed check exits with code 0 for any repository status.
+The `checks` list holds every check that applies in the row's profile, and `total` counts them; the example shortens it. `guidance_tokens` is null when the repository was not read. Every row has its own `checked_at`; a full check gives every row the report's `checked_at`. A report saved by Lookout 1.x counts as no report. `check` saves the report as `readiness.json` in `$XDG_STATE_HOME/nautilus-lookout/`, or in `~/.local/state/nautilus-lookout/` when `XDG_STATE_HOME` is not set, and replaces the previous report. When Charts is missing or its version is outside `^4.0 || ^0.1`, `check` prints the reason and exits with code 4. A completed check exits with code 0 for any repository status.
 
 With `<id>`, `check` re-checks only that repository, with the same checks and reading rules. It reads the saved report, replaces that repository's row with a new `checked_at`, recomputes the totals, and saves the report the same way; the other rows and the report's `checked_at`, the time of the last full check, stay as they were. A repository that Charts lists but the report lacks is added at the end. It prints the heading and that row as text, or with `--json` only the row object. When Charts lists no repository with the ID, it exits with code 2 and `unknown-repository`. When no report is saved yet, or the saved report has an earlier form, it exits with code 2 and `no-report`, with the hint ``No readiness report yet; run `lookout check` first.``, and writes no report file.
 
@@ -133,7 +133,7 @@ The facts are:
 - `tokens`: the startup guidance tokens split into `root`, `imports`, `nested`, and `skills`, with their `total` and the profile's `budget` and `ceiling` ([startup guidance](readiness.md#startup-guidance)).
 - `charts`: `description`, `system`, `tags`, and `depends-on` from `charts show <id> --json`; a missing field is `null`.
 
-When Charts lists no repository with the ID, `suggest` exits with code 2 and `unknown-repository`. When the repository cannot be read, it prints the `check failed` or `not checked` status with its reason, and no failed checks or facts. It still updates the row and exits with code 0. When Charts is missing or its version is outside `^4.0`, it fails as `check` does.
+When Charts lists no repository with the ID, `suggest` exits with code 2 and `unknown-repository`. When the repository cannot be read, it prints the `check failed` or `not checked` status with its reason, and no failed checks or facts. It still updates the row and exits with code 0. When Charts is missing or its version is outside `^4.0 || ^0.1`, it fails as `check` does.
 
 ### `lookout show [--json]`
 
@@ -217,7 +217,7 @@ A record has exactly the keys `Timestamp` (UTC, to the second), `SeverityText` a
 
 `duration_ms` is the time of one repository's read, or of the whole run. Usage errors are logged by no command, and `show`, `describe`, `--version`, and the view's own start, keys, and polls log nothing. A child stopped because the view closed is not logged, and the view's notices do not change. A check child that fails leaves its own `lookout.check.failed` and the view's `lookout.view.check.failed`.
 
-A logged text, such as `reason` or `stderr`, keeps its last 16 KiB with `truncated: true` when it is longer, and user information in a URL (`scheme://user:secret@host`) is replaced by `***`. Before its first record in a process, the Lookout deletes `lookout-YYYY-MM-DD.jsonl` files older than the last 14 UTC days, today included, and no other file; `lookout log` deletes nothing. Logging never changes a command's output, exit code, or saved report, and a log file that cannot be created, appended, or cleaned up is skipped without a message. `lookout describe --json` lists every event under the `log` command's `events`. Adding an event or an attribute is a minor version change; renaming or removing one, or changing its meaning, is a major change.
+A logged text, such as `reason` or `stderr`, keeps its last 16 KiB with `truncated: true` when it is longer, and user information in a URL (`scheme://user:secret@host`) is replaced by `***`. Before its first record in a process, the Lookout deletes `lookout-YYYY-MM-DD.jsonl` files older than the last 14 UTC days, today included, and no other file; `lookout log` deletes nothing. Logging never changes a command's output, exit code, or saved report, and a log file that cannot be created, appended, or cleaned up is skipped without a message. `lookout describe --json` lists every event under the `log` command's `events`. For the [version rules](../CONTRIBUTING.md#versions), an event or an attribute counts as an output field, and renaming one removes it.
 
 ### `lookout describe [--json]`
 
@@ -235,7 +235,7 @@ Errors follow the [command-line contract](./conventions.md#errors-and-exit-codes
 | --- | --- | --- | --- |
 | `usage` | `usage` | 1 | The command, an argument, or an option is invalid, such as an unknown command or option, a missing `<id>`, or `--json` given twice. |
 | `external` | `external` | 4 | Charts is missing, or Charts, Git, or the state folder failed, such as an unreadable saved report. An error code from Charts that the Lookout does not know also becomes `external`, and so does an unexpected error, such as one that ends `lookout view`. |
-| `module-version-unsupported` | `external` | 4 | The version of Charts is outside `^4.0`; `check` and `suggest` stop before they read a repository. |
+| `module-version-unsupported` | `external` | 4 | The version of Charts is outside `^4.0 \|\| ^0.1`; `check` and `suggest` stop before they read a repository. |
 | `unsupported-runtime` | `external` | 4 | Node is older than the version that `package.json` requires, 26 or later; `bin/lookout.js` checks it before it loads the TypeScript files. |
 | `unknown-repository` | `not-found` | 2 | Charts lists no repository with the ID given to `check <id>` or `suggest <id>`. |
 | `no-report` | `not-found` | 2 | `check <id>` finds no saved report, or one of an earlier form; run `lookout check` first. |

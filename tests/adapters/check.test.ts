@@ -200,14 +200,14 @@ describe("lookout check", () => {
           assert.equal(text.code, 4);
           assert.equal(
             text.stderr,
-            `Charts version ${version} is not supported. version ${version} is outside supported range ^4.0\n`,
+            `Charts version ${version} is not supported. version ${version} is outside supported range ^4.0 || ^0.1\n`,
           );
           const json = await run(["check", "--json"]);
           assert.equal(json.code, 4);
           assert.deepEqual(JSON.parse(json.stdout).error.details, {
             module: "charts",
             version,
-            supported_range: "^4.0",
+            supported_range: "^4.0 || ^0.1",
           });
           assert.equal(JSON.parse(json.stdout).error.code, "module-version-unsupported");
           assert.equal(existsSync(join(json.state, "readiness.json")), false);
