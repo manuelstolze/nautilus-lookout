@@ -82,7 +82,7 @@ npm run check
 node bin/lookout.js --version
 ```
 
-Run the checkout with `node bin/lookout.js`. Do not link it as a `lookout` command; the installed command comes from Homebrew.
+Run the checkout with `node bin/lookout.js`, or, for a caller that supports the `NAUTILUS_LOOKOUT` override, set it to the checkout's path. Do not link it as a `lookout` command; the installed command comes from Homebrew.
 
 ## Documents
 
