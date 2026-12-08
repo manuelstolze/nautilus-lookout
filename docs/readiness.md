@@ -75,7 +75,7 @@ Above the budget, `guidance-budget` fails, which is recommended; above the ceili
 
 ## How the command reads repositories
 
-The Lookout gets catalog names from `charts catalog list --json`. It runs `charts find --catalog <name> --json` once for each catalog and combines the results. It gets each repository's local path with `charts show <id> --json`. Before that, it checks that `charts --version --json` reports a version in the range `^4.0 || ^0.1`.
+The Lookout gets catalog names from `charts catalog list --json`. It runs `charts find --catalog <name> --json` once for each catalog and combines the results. It gets each repository's local path with `charts show <id> --json`. Before that, it checks that `charts --version --json` reports a version in the range `^0.1`.
 
 For an entry with a remote, the Lookout reads the default branch through a temporary, shallow Git clone. A shallow clone has limited history. Git downloads only the file contents that the checks read, in one request after it lists the tree, and fetches any other file, such as an imported one, when a check reads it. The Lookout does not read or change the local checkout, even when Charts lists one. It removes the temporary clone after the read. The clone does not wait for a password prompt.
 

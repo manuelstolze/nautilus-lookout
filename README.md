@@ -68,7 +68,7 @@ Update with `brew upgrade nautilus-lookout`, and remove with `brew uninstall nau
 
 If you linked a checkout as `~/.local/bin/lookout` earlier, remove that link before or after installing with Homebrew, so that it does not take the place of the installed command.
 
-The Lookout needs Git and `charts` in the range `^4.0 || ^0.1` on `PATH`; `lookout view` needs an interactive terminal. To use a Charts checkout instead of `charts` on `PATH`, set `NAUTILUS_CHARTS` to its path. The fix key of `lookout view` needs `bridge` 3.1 or later within 3.x, on `PATH` or through `NAUTILUS_BRIDGE` set to a Bridge checkout; the Lookout works without it.
+The Lookout needs Git and `charts` in the range `^0.1` on `PATH`; `lookout view` needs an interactive terminal. To use a Charts checkout instead of `charts` on `PATH`, set `NAUTILUS_CHARTS` to its path. The fix key of `lookout view` needs `bridge` 3.1 or later within 3.x, on `PATH` or through `NAUTILUS_BRIDGE` set to a Bridge checkout; the Lookout works without it.
 
 ## Development setup
 
