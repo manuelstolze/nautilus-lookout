@@ -292,3 +292,36 @@ for (const setting of ["XDG_STATE_HOME", "HOME only"] as const) {
     }
   });
 }
+
+for (const overridden of [false, true]) {
+  const source = overridden ? "a NAUTILUS_CHARTS checkout" : "charts on PATH";
+  test(`an unsupported Charts from ${source} says how to update it`, async () => {
+    const directory = await mkdtemp(join(tmpdir(), "readiness-hint-test-"));
+    try {
+      const bin = join(directory, "bin");
+      await mkdir(bin);
+      await writeFile(join(bin, overridden ? "charts.js" : "charts"), "", { mode: 0o755 });
+      let stderr = "";
+      const result = await runReadiness(
+        { json: false },
+        {
+          runner: {
+            run: () => ({ code: 0, stdout: JSON.stringify({ module: "charts", version: "3.0.0" }), stderr: "" }),
+          },
+          environment: overridden ? { NAUTILUS_CHARTS: directory } : { PATH: bin },
+          homeDirectory: directory,
+          stateDirectory: join(directory, "state"),
+          stderr: (text) => {
+            stderr += text;
+          },
+        },
+      );
+
+      assert.equal(result, 4);
+      const hint = overridden ? `git pull && npm ci in ${directory}` : "brew upgrade nautilus-charts";
+      assert.ok(stderr.endsWith(`Update it with ${hint}.\n`), stderr);
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
+  });
+}

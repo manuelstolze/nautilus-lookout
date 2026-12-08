@@ -1,3 +1,4 @@
+import { dirname } from "node:path";
 import { ChartCommandError, listCharts, showChart } from "./charts.ts";
 import { errorExitCode, errorOutput, lookoutError, reportedCode } from "./errors.ts";
 import type { ErrorCode, ForwardedError, LookoutError } from "./errors.ts";
@@ -223,7 +224,7 @@ export async function supportedCharts(
   if (!version.supported) {
     return fail(
       "module-version-unsupported",
-      `Charts version ${version.version ?? "unknown"} is not supported. ${version.reason ?? ""}`.trim(),
+      `Charts version ${version.version ?? "unknown"} is not supported. ${version.reason}. ${updateHint(charts)}`,
       {
         module: "charts",
         version: version.version ?? "unknown",
@@ -232,6 +233,15 @@ export async function supportedCharts(
     );
   }
   return charts;
+}
+
+// An overridden Charts is a checkout, run as `<checkout>/bin/charts.js`;
+// otherwise it is the command that Homebrew installs.
+function updateHint(charts: ModuleLocation): string {
+  const [script] = charts.args;
+  const command =
+    charts.overridden && script ? `git pull && npm ci in ${dirname(dirname(script))}` : "brew upgrade nautilus-charts";
+  return `Update it with ${command}.`;
 }
 
 /** A repository row from its read and, when it was read, the checks' evaluation. */
