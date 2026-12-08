@@ -1,6 +1,6 @@
 {
   "name": "nautilus-lookout",
-  "version": "2.2.3",
+  "version": "0.1.0",
   "private": true,
   "bin": {
     "lookout": "bin/lookout.js"
