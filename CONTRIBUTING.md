@@ -59,6 +59,13 @@ Every Nautilus module has these files at its root.
 
 The Lookout version describes its commands and their contract: its commands, options, `--json` fields, the report's form, and error codes ([docs/structure.md](./docs/structure.md#commands)). Check it with `lookout --version`, which `lookout describe --json` also reports; use the `major.minor.patch` format.
 
+While the major version is 0, until the public release:
+
+- **Minor:** a command, option, output field, or error code is removed or changes its meaning.
+- **Patch:** a command, option, output field, or error code is added, or a change callers cannot see, such as a fix or a documentation change.
+
+From 1.0.0, which marks the public release, these rules apply again:
+
 - **Major:** a command, option, output field, or error code is removed or changes its meaning.
 - **Minor:** a command, option, output field, or error code is added.
 - **Patch:** a change callers cannot see, such as a fix or a documentation change.
