@@ -10,7 +10,7 @@ nautilus-lookout checks the agent readiness of the repositories in Charts. Read 
 - Check changes with commands or examples suited to the files changed.
 - Do not commit credentials, secrets, personal settings, or machine-specific paths.
 - Changes to TypeScript code follow the [newspaper code structure convention](./.agents/skills/engineering/newspaper-code-structure/SKILL.md).
-- Tests and process calls follow the [testing boundaries convention](./.agents/skills/engineering/testing-boundaries/SKILL.md). The Lookout's boundary files are `src/adapters/processes.ts`, which starts the processes of `lookout view`, and `src/readiness/readers.ts`, which runs Git for the readiness readers. No other file in `src` imports `node:child_process`; the real synchronous runner lives in `scripts/lookout.ts`, which is the entry point and is not bound. `tests/architecture.test.ts` enforces the list.
+- Tests and process calls follow the [testing boundaries convention](./.agents/skills/engineering/testing-boundaries/SKILL.md). The Lookout's boundary files are `src/adapters/processes.ts`, which starts the processes of `lookout view`, and `src/readiness/readers.ts`, which runs Git for the readiness readers. The view's check and fix files use the process adapter; they do not import `node:child_process`. No other file in `src` imports `node:child_process`; the real synchronous runner lives in `scripts/lookout.ts`, which is the entry point and is not bound. `tests/architecture.test.ts` enforces the list.
 
 ## Shared conventions
 
