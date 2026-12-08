@@ -4,7 +4,7 @@
 
 import assert from "node:assert/strict";
 import { readdir, readFile } from "node:fs/promises";
-import { join, relative, resolve, sep } from "node:path";
+import { extname, join, relative, resolve, sep } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
@@ -12,6 +12,7 @@ type SourceFile = { path: string; text: string };
 
 const BOUNDARY_FILES: readonly string[] = ["src/adapters/processes.ts", "src/readiness/readers.ts"];
 const BOUNDARY_SKILL = ".agents/skills/engineering/testing-boundaries/SKILL.md";
+const SOURCE_EXTENSIONS = new Set([".ts", ".tsx", ".js", ".jsx", ".mts", ".cts", ".mjs", ".cjs"]);
 
 const repositoryRoot = resolve(fileURLToPath(new URL("..", import.meta.url)));
 
@@ -33,12 +34,12 @@ function boundaryViolations(files: SourceFile[], boundaryFiles: readonly string[
   return violations;
 }
 
-async function readTypeScriptFiles(folder: string): Promise<SourceFile[]> {
+async function readSourceFiles(folder: string): Promise<SourceFile[]> {
   const files: SourceFile[] = [];
   for (const entry of await readdir(folder, { withFileTypes: true })) {
     const path = join(folder, entry.name);
-    if (entry.isDirectory()) files.push(...(await readTypeScriptFiles(path)));
-    else if (entry.isFile() && path.endsWith(".ts")) files.push({ path, text: await readFile(path, "utf8") });
+    if (entry.isDirectory()) files.push(...(await readSourceFiles(path)));
+    else if (entry.isFile() && SOURCE_EXTENSIONS.has(extname(path))) files.push({ path, text: await readFile(path, "utf8") });
   }
   return files;
 }
@@ -77,6 +78,6 @@ test("boundary files, tests, scripts, and bin may import node:child_process", ()
 });
 
 test("source files reach processes only through boundary files", async () => {
-  const violations = boundaryViolations(await readTypeScriptFiles(join(repositoryRoot, "src")));
+  const violations = boundaryViolations(await readSourceFiles(join(repositoryRoot, "src")));
   assert.deepEqual(violations, [], violations.join("\n"));
 });
