@@ -432,7 +432,7 @@ test("check, check <id>, and suggest leave a local checkout's working tree, inde
 
     const local = { local_path: repository, local_path_status: "ok", "default-branch": "main" };
     const charts = join(directory, "charts");
-    await writeFakeCharts(charts, { work: [{ type: "repository", id: "demo", ...local }] }, "4.0.0", { demo: local });
+    await writeFakeCharts(charts, { work: [{ type: "repository", id: "demo", ...local }] }, "0.1.0", { demo: local });
     const calls: string[][] = [];
     const run = async (args: string[]) => {
       let stdout = "";
