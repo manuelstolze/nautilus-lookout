@@ -57,7 +57,7 @@ The Lookout needs Charts for the list of repositories and reaches it only throug
 
 ## Setup
 
-The Lookout needs Node 26 or later, Git, and `charts` 3.x on `PATH`; `lookout view` needs an interactive terminal. From the repository root:
+The Lookout needs Node 26 or later, Git, and `charts` in the range `^4.0 || ^0.1` on `PATH`; `lookout view` needs an interactive terminal. From the repository root:
 
 ```bash
 npm ci
