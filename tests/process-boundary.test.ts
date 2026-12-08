@@ -39,7 +39,8 @@ async function readSourceFiles(folder: string): Promise<SourceFile[]> {
   for (const entry of await readdir(folder, { withFileTypes: true })) {
     const path = join(folder, entry.name);
     if (entry.isDirectory()) files.push(...(await readSourceFiles(path)));
-    else if (entry.isFile() && SOURCE_EXTENSIONS.has(extname(path))) files.push({ path, text: await readFile(path, "utf8") });
+    else if (entry.isFile() && SOURCE_EXTENSIONS.has(extname(path)))
+      files.push({ path, text: await readFile(path, "utf8") });
   }
   return files;
 }
