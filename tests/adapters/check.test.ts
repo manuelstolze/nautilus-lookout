@@ -195,12 +195,12 @@ describe("lookout check", () => {
     test(`exits 4 with the reason when Charts reports the unsupported version ${version}`, async () => {
       await withCharts(
         twoRepositories,
-        async (run) => {
+        async (run, charts) => {
           const text = await run(["check"]);
           assert.equal(text.code, 4);
           assert.equal(
             text.stderr,
-            `Charts version ${version} is not supported. version ${version} is outside supported range ^4.0 || ^0.1\n`,
+            `Charts version ${version} is not supported. version ${version} is outside supported range ^4.0 || ^0.1. Update it with git pull && npm ci in ${charts}.\n`,
           );
           const json = await run(["check", "--json"]);
           assert.equal(json.code, 4);
