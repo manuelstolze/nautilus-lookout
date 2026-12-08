@@ -2,7 +2,7 @@ import { locateBridge, moduleTransport } from "./modules.ts";
 import type { CommandResult, Environment, ModuleLocation } from "./types.ts";
 
 export const MODULE_VERSION_RANGES = {
-  charts: "^4.0 || ^0.1",
+  charts: "^0.1",
   // `bridge specify <repo> --readiness` came with Bridge 3.1 (NBR-0105).
   bridge: "^3.1",
 } as const;

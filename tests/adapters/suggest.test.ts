@@ -81,7 +81,7 @@ async function withSuggest(
   const directory = await mkdtemp(join(tmpdir(), "lookout-suggest-test-"));
   try {
     const charts = join(directory, "charts");
-    await writeFakeCharts(charts, catalogs, "4.0.0", details);
+    await writeFakeCharts(charts, catalogs, "0.1.0", details);
     const temporaryDirectory = join(directory, "tmp");
     await mkdir(temporaryDirectory);
     const state = join(directory, "state");
@@ -399,7 +399,7 @@ describe("lookout suggest: errors and unreadable repositories", () => {
         assert.equal(code, 4, version);
         const error = JSON.parse(stdout).error;
         assert.equal(error.code, "module-version-unsupported", version);
-        assert.deepEqual(error.details, { module: "charts", version, supported_range: "^4.0 || ^0.1" });
+        assert.deepEqual(error.details, { module: "charts", version, supported_range: "^0.1" });
       }
     } finally {
       await rm(directory, { recursive: true, force: true });

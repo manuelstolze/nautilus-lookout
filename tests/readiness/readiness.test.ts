@@ -33,7 +33,7 @@ async function writeFakeCharts(
       `const catalogs = ${JSON.stringify(catalogs)};`,
       "const [command, ...args] = process.argv.slice(2);",
       "const entries = Object.values(catalogs).flat();",
-      "if (command === '--version') console.log(JSON.stringify({ module: 'charts', version: '4.0.0' }));",
+      "if (command === '--version') console.log(JSON.stringify({ module: 'charts', version: '0.1.0' }));",
       "else if (command === 'catalog' && args[0] === 'list') console.log(JSON.stringify({ catalogs: Object.keys(catalogs).map((name) => ({ name, path: `/catalogs/${name}`, remote: `git@example.test:${name}.git` })) }));",
       "else if (command === 'find') {",
       "  const catalogIndex = args.indexOf('--catalog');",
