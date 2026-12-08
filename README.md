@@ -70,6 +70,20 @@ If you linked a checkout as `~/.local/bin/lookout` earlier, remove that link bef
 
 The Lookout needs Git and `charts` in the range `^4.0 || ^0.1` on `PATH`; `lookout view` needs an interactive terminal. To use a Charts checkout instead of `charts` on `PATH`, set `NAUTILUS_CHARTS` to its path. The fix key of `lookout view` needs `bridge` 3.1 or later within 3.x, on `PATH` or through `NAUTILUS_BRIDGE` set to a Bridge checkout; the Lookout works without it.
 
+## Development setup
+
+To work on the Lookout, you need Node 26 or later and Git:
+
+```bash
+git clone git@github.com:manuelstolze/nautilus-lookout.git
+cd nautilus-lookout
+npm ci
+npm run check
+node bin/lookout.js --version
+```
+
+Run the checkout with `node bin/lookout.js`. Do not link it as a `lookout` command; the installed command comes from Homebrew.
+
 ## Documents
 
 - [CONSTITUTION.md](CONSTITUTION.md): the mandatory rules.
