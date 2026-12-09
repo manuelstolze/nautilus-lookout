@@ -8,6 +8,7 @@ import { readReadiness } from "../readiness/readiness-file.ts";
 import { checkUsage, runReadiness, table } from "../readiness/readiness.ts";
 import type { ReadinessDependencies } from "../readiness/readiness.ts";
 import { stateDirectory as defaultStateDirectory } from "../readiness/state.ts";
+import { MODULE_VERSION_RANGES } from "../readiness/versions.ts";
 import { runSuggest, suggestUsage } from "../readiness/suggest.ts";
 import type { Environment, Runner } from "../readiness/types.ts";
 import {
@@ -196,6 +197,7 @@ export const COMMANDS: CommandSpec[] = [
 ];
 
 export type Description = ModuleInfo & {
+  requires: typeof MODULE_VERSION_RANGES;
   errors: Array<{ code: ErrorCode; category: ErrorCategory; exit_code: number; meaning: string }>;
   commands: Array<Omit<CommandSpec, "positionals">>;
 };
@@ -205,6 +207,7 @@ export function describeModule(info: ModuleInfo): Description {
   return {
     module: info.module,
     version: info.version,
+    requires: MODULE_VERSION_RANGES,
     errors: (Object.keys(ERROR_CODES) as ErrorCode[]).map((code) => ({
       code,
       category: ERROR_CODES[code].category,

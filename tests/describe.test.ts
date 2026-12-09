@@ -5,6 +5,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { describe, test } from "node:test";
 import { COMMANDS, describeModule } from "../src/adapters/cli.ts";
 import { ERROR_CODES } from "../src/readiness/errors.ts";
+import { MODULE_VERSION_RANGES } from "../src/readiness/versions.ts";
 
 const PROJECT_ROOT = resolve(import.meta.dirname, "..");
 const SCRIPT = join(PROJECT_ROOT, "scripts", "lookout.ts");
@@ -31,6 +32,7 @@ function helpCommands(text: string): string[] {
 type Described = {
   module: string;
   version: string;
+  requires: Record<string, string>;
   errors: Array<{ code: string; category: string; exit_code: number; meaning: string }>;
   commands: Array<{
     name: string;
@@ -62,6 +64,11 @@ describe("describe --json", () => {
     const help = run(["--help"]);
     assert.equal(help.status, 0, help.stderr);
     assert.deepEqual(helpCommands(help.stdout), names);
+  });
+
+  test("publishes the module requirements from the runtime version ranges", () => {
+    const description = JSON.parse(run(["describe", "--json"]).stdout) as Described;
+    assert.deepEqual(description.requires, MODULE_VERSION_RANGES);
   });
 
   test("fails when a command is missing from the command table", () => {
