@@ -1,6 +1,10 @@
 {
   "module": "lookout",
   "version": "<version>",
+  "requires": {
+    "charts": "^0.1",
+    "bridge": "^0.1 || ^0.2"
+  },
   "errors": [
     {
       "code": "usage",

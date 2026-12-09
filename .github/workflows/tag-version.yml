@@ -30,10 +30,36 @@ jobs:
   tag:
     needs: check
     runs-on: ubuntu-latest
+    outputs:
+      created: ${{ steps.tag.outputs.created }}
+      tag: ${{ steps.tag.outputs.tag }}
     permissions:
       contents: write
     steps:
       - uses: actions/checkout@v7
         with:
           fetch-tags: true
-      - run: node scripts/tag-version.mjs
+      - id: tag
+        run: node scripts/tag-version.mjs
+
+  notify-tap:
+    needs: tag
+    if: needs.tag.outputs.created == 'true'
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Notify homebrew-nautilus
+        env:
+          GH_TOKEN: ${{ secrets.NAUTILUS_TAP_TOKEN }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::error::NAUTILUS_TAP_TOKEN is missing; run scripts/bump in the homebrew-nautilus tap."
+            exit 1
+          fi
+          if ! gh api --method POST repos/manuelstolze/homebrew-nautilus/dispatches \
+            -f event_type=module-released \
+            -f 'client_payload[formula]=nautilus-lookout' \
+            -f 'client_payload[tag]=${{ needs.tag.outputs.tag }}'; then
+            echo "::error::repository_dispatch to homebrew-nautilus failed; run scripts/bump in the homebrew-nautilus tap."
+            exit 1
+          fi
