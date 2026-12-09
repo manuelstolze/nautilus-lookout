@@ -8,6 +8,9 @@
 import { execFileSync } from "node:child_process";
 import { appendFileSync, readFileSync } from "node:fs";
 
+// Allow normal remote Git delays while bounding a stalled release job.
+const GIT_TIMEOUT_MS = 120_000;
+
 /**
  * Runs Git in the current directory and returns its standard output.
  * @param {string[]} args
@@ -17,7 +20,7 @@ function git(args) {
   return execFileSync("git", args, {
     encoding: "utf8",
     stdio: ["ignore", "pipe", "inherit"],
-    timeout: 120_000,
+    timeout: GIT_TIMEOUT_MS,
   });
 }
 
