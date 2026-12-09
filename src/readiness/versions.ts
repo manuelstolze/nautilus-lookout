@@ -3,8 +3,8 @@ import type { CommandResult, Environment, ModuleLocation } from "./types.ts";
 
 export const MODULE_VERSION_RANGES = {
   charts: "^0.1",
-  // `bridge specify <repo> --readiness` came with Bridge 3.1 (NBR-0105).
-  bridge: "^3.1",
+  // `bridge specify <repo> --readiness` came with Bridge v0.1.0 after the version restart.
+  bridge: "^0.1 || ^0.2",
 } as const;
 
 export type ModuleName = keyof typeof MODULE_VERSION_RANGES;
