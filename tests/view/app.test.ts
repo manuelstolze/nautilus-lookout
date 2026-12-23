@@ -63,7 +63,7 @@ async function runInTerminal(
   try {
     const code = await runView({
       // No Bridge unless the test gives one, so the machine's `bridge` is not run.
-      bridge: async () => undefined,
+      bridge: async () => ({}),
       ...options,
       environment: { NO_COLOR: "" },
       fail: (_code, message) => {
@@ -333,7 +333,7 @@ describe("the view's log records", () => {
         {
           stateDirectory: directory,
           log,
-          bridge: async () => BRIDGE,
+          bridge: async () => ({ location: BRIDGE }),
           fix: {
             spawn: () => {
               const child = new FakeChild();
@@ -382,7 +382,7 @@ describe("the view's log records", () => {
         {
           stateDirectory: directory,
           log,
-          bridge: async () => BRIDGE,
+          bridge: async () => ({ location: BRIDGE }),
           check: { spawn: () => checkChild },
           fix: { spawn: () => fixChild },
         },
@@ -416,7 +416,7 @@ describe("the fix key in a terminal", () => {
       const result = await runInTerminal(
         {
           stateDirectory: directory,
-          bridge: async () => BRIDGE,
+          bridge: async () => ({ location: BRIDGE }),
           check: {
             command: "lookout",
             spawn: (_command, args) => {
@@ -465,7 +465,7 @@ describe("the fix key in a terminal", () => {
       const result = await runInTerminal(
         {
           stateDirectory: directory,
-          bridge: async () => BRIDGE,
+          bridge: async () => ({ location: BRIDGE }),
           fix: {
             spawn: () => {
               const child = new FakeChild();
@@ -504,7 +504,7 @@ describe("the fix key in a terminal", () => {
       const result = await runInTerminal(
         {
           stateDirectory: directory,
-          bridge: async () => BRIDGE,
+          bridge: async () => ({ location: BRIDGE }),
           fix: { spawn: () => child },
         },
         async (press, states) => {
@@ -536,7 +536,7 @@ describe("the fix key in a terminal", () => {
       const result = await runInTerminal(
         {
           stateDirectory: directory,
-          bridge: async () => BRIDGE,
+          bridge: async () => ({ location: BRIDGE }),
           check: { spawn: () => checkChild },
           fix: { spawn: () => fixChild },
         },

@@ -60,7 +60,7 @@ test("a missing bridge is unavailable", () =>
   withFolder(async (directory) => {
     const environment = { PATH: join(directory, "empty") };
     assert.equal(locateBridge(environment, directory).available, false);
-    assert.equal(await bridgeFor(environment, directory), undefined);
+    assert.deepEqual(await bridgeFor(environment, directory), {});
   }));
 
 test("bridge 0.1.0 and 0.3.0 are available; 1.0.0 and 3.1.0 are not", () =>
@@ -69,23 +69,19 @@ test("bridge 0.1.0 and 0.3.0 are available; 1.0.0 and 3.1.0 are not", () =>
     const unsupported = join(directory, "unsupported");
     fakeBridgeOnPath(supported, "0.1.0");
     assert.deepEqual(await bridgeFor({ PATH: supported }, directory), {
-      command: "bridge",
-      args: [],
-      available: true,
-      overridden: false,
+      location: { command: "bridge", args: [], available: true, overridden: false },
     });
 
     fakeBridgeOnPath(supported, "0.3.0");
     assert.deepEqual(await bridgeFor({ PATH: supported }, directory), {
-      command: "bridge",
-      args: [],
-      available: true,
-      overridden: false,
+      location: { command: "bridge", args: [], available: true, overridden: false },
     });
 
     for (const version of ["1.0.0", "3.1.0"]) {
       fakeBridgeOnPath(unsupported, version);
-      assert.equal(await bridgeFor({ PATH: unsupported }, directory), undefined);
+      assert.deepEqual(await bridgeFor({ PATH: unsupported }, directory), {
+        reason: `version ${version} is outside supported range >=0.1.0 <1.0.0`,
+      });
     }
   }));
 
@@ -97,17 +93,35 @@ test("NAUTILUS_BRIDGE names a checkout that overrides bridge on PATH", () =>
     fakeBridgeCheckout(checkout, "0.2.2");
     const bridge = await bridgeFor({ PATH: onPath, NAUTILUS_BRIDGE: checkout }, directory);
     assert.deepEqual(bridge, {
-      command: process.execPath,
-      args: [join(checkout, "bin", "bridge.js")],
-      available: true,
-      overridden: true,
+      location: {
+        command: process.execPath,
+        args: [join(checkout, "bin", "bridge.js")],
+        available: true,
+        overridden: true,
+      },
+    });
+
+    fakeBridgeCheckout(checkout, "1.0.0");
+    assert.deepEqual(await bridgeFor({ PATH: onPath, NAUTILUS_BRIDGE: checkout }, directory), {
+      reason: "version 1.0.0 is outside supported range >=0.1.0 <1.0.0",
     });
 
     // The override wins even when it holds no command and PATH has a good one.
     fakeBridgeOnPath(onPath, "0.2.2");
     const missing = locateBridge({ PATH: onPath, NAUTILUS_BRIDGE: join(directory, "none") }, directory);
     assert.deepEqual([missing.available, missing.overridden], [false, true]);
-    assert.equal(await bridgeFor({ PATH: onPath, NAUTILUS_BRIDGE: join(directory, "none") }, directory), undefined);
+    assert.deepEqual(await bridgeFor({ PATH: onPath, NAUTILUS_BRIDGE: join(directory, "none") }, directory), {});
+  }));
+
+test("a bridge whose version cannot be read is found but not supported", () =>
+  withFolder(async (directory) => {
+    const onPath = join(directory, "path");
+    const checkout = join(directory, "checkout");
+    fakeBridgeOnPath(onPath, "not-a-version");
+    fakeBridgeCheckout(checkout, "not-a-version");
+    const unread = { reason: "version could not be read; supported range is >=0.1.0 <1.0.0" };
+    assert.deepEqual(await bridgeFor({ PATH: onPath }, directory), unread);
+    assert.deepEqual(await bridgeFor({ PATH: onPath, NAUTILUS_BRIDGE: checkout }, directory), unread);
   }));
 
 test("a file-system error other than a missing file is thrown, not read as no bridge", () =>

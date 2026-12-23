@@ -20,8 +20,8 @@ import { runCommand, startProcess } from "../adapters/processes.ts";
 import { noopLog, type Log } from "../log/writer.ts";
 import { errorExitCode } from "../readiness/errors.ts";
 import { readReadiness, type ReadinessReport } from "../readiness/readiness-file.ts";
-import type { Environment, ModuleLocation } from "../readiness/types.ts";
-import { supportedBridge } from "../readiness/versions.ts";
+import type { Environment } from "../readiness/types.ts";
+import { supportedBridge, type BridgeLookup } from "../readiness/versions.ts";
 import { createCheckController, type CheckControllerOptions } from "./check.ts";
 import { createFixController, type FixController, type FixControllerOptions, type FixResult } from "./fix.ts";
 import {
@@ -57,7 +57,7 @@ export type ViewOptions = {
   check?: Partial<CheckControllerOptions>;
   // Finds a supported `bridge` once when the view starts; without one the
   // fix key is hidden and does nothing.
-  bridge?: () => Promise<ModuleLocation | undefined>;
+  bridge?: () => Promise<BridgeLookup>;
   // The fix child's process port and kill, for tests; the command comes from bridge.
   fix?: Partial<Omit<FixControllerOptions, "command" | "prefix">>;
   // The Lookout log for the view's failed children and opened sessions.
@@ -341,7 +341,7 @@ export async function runView(options: ViewOptions): Promise<number> {
       // never waits for it.
       const findBridge = options.bridge ?? (() => supportedBridge(options.environment, homedir(), runCommand));
       void findBridge().then(
-        (location) => {
+        ({ location }) => {
           if (!location || finished || stopping) return;
           fix = createFixController({
             spawn: startProcess,

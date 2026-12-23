@@ -95,19 +95,24 @@ export async function checkModuleVersion(
   };
 }
 
+// A supported `bridge` has a location, an unsupported one a reason, and a missing one neither.
+export type BridgeLookup = { location?: ModuleLocation; reason?: string };
+
 /**
- * The `bridge` command for the view's fix key, when it is found and its
- * `bridge --version --json` is in the supported range; otherwise undefined.
- * The Lookout works without the Bridge, so an unavailable one is no error.
+ * Looks up the `bridge` command for the view's fix key and checks the version
+ * that `bridge --version --json` gives. The Lookout works without the Bridge,
+ * so a missing or unsupported one is no error.
  */
 export async function supportedBridge(
   environment: Environment,
   homeDirectory: string,
   run: (command: string, args: string[]) => CommandResult | Promise<CommandResult>,
-): Promise<ModuleLocation | undefined> {
+): Promise<BridgeLookup> {
   const location = locateBridge(environment, homeDirectory);
+  if (!location.available) return {};
   const check = await checkModuleVersion(location, "bridge", run);
-  return check.supported ? location : undefined;
+  if (check.supported) return { location };
+  return check.reason === undefined ? {} : { reason: check.reason };
 }
 
 export function moduleVersion(output: string, module: ModuleName): string | undefined {
