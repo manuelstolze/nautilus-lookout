@@ -28,6 +28,7 @@ import {
   applyRefresh,
   clampDetailScroll,
   fixFailedNotice,
+  fixOffNotice,
   fixOpenedNotice,
   handleKey,
   initialState,
@@ -341,8 +342,13 @@ export async function runView(options: ViewOptions): Promise<number> {
       // never waits for it.
       const findBridge = options.bridge ?? (() => supportedBridge(options.environment, homedir(), runCommand));
       void findBridge().then(
-        ({ location }) => {
-          if (!location || finished || stopping) return;
+        ({ location, reason }) => {
+          if (finished || stopping) return;
+          if (reason !== undefined) {
+            viewState = { ...viewState, notice: fixOffNotice(reason) };
+            draw();
+          }
+          if (!location) return;
           fix = createFixController({
             spawn: startProcess,
             ...options.fix,
@@ -360,7 +366,7 @@ export async function runView(options: ViewOptions): Promise<number> {
           draw();
         },
         () => {
-          // An unreadable Bridge leaves the fix key hidden.
+          // A lookup that fails leaves the fix key hidden.
         },
       );
     } catch (error) {

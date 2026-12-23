@@ -5,6 +5,7 @@ import {
   activeNotice,
   applyRefresh,
   fixFailedNotice,
+  fixOffNotice,
   fixOpenedNotice,
   CHECK_LABELS,
   checkLabel,
@@ -348,6 +349,16 @@ describe("the keys", () => {
     const running = state({ fixAvailable: true, fixRunning: true, selected: "Lookbook" });
     assert.deepEqual(handleKey(running, "s", GEOMETRY).effect, { type: "check" });
     assert.equal(press(running, "j").selected, "nautilus-lookout");
+  });
+
+  test("the notice of an unsupported bridge names why the fix key is off and clears on the next key", () => {
+    const off = state({ notice: fixOffNotice("version 1.0.0 is outside supported range >=0.1.0 <1.0.0") });
+    assert.deepEqual(off.notice, {
+      text: "fix key off: bridge version 1.0.0 is outside supported range >=0.1.0 <1.0.0",
+      tone: "danger",
+    });
+    assert.equal(activeNotice(off, Number.MAX_SAFE_INTEGER), off.notice);
+    assert.equal(press(off, "j").notice, undefined);
   });
 
   test("a failed fix run's notice clears on the next key, and an opened one keeps its 5 seconds", () => {

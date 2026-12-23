@@ -169,8 +169,8 @@ export function screenArea(state: Pick<ViewState, "width" | "height">): { width:
 // its last error line.
 export type CheckState = { status: "idle" | "checking" } | { status: "error"; reason: string };
 
-// A notice in the status bar after a fix run: until a time in milliseconds,
-// or, without one, until the next key.
+// A notice in the status bar about the fix key or a fix run: until a time in
+// milliseconds, or, without one, until the next key.
 export type Notice = { text: string; tone: "info" | "danger"; until?: number };
 
 // How long the notice of an opened specify session stays.
@@ -182,6 +182,11 @@ export function fixOpenedNotice(space: string, now: number): Notice {
 
 export function fixFailedNotice(reason: string): Notice {
   return { text: `bridge specify failed: ${reason}`, tone: "danger" };
+}
+
+// Why the fix key is off with an installed Bridge that is not supported.
+export function fixOffNotice(reason: string): Notice {
+  return { text: `fix key off: bridge ${reason}`, tone: "danger" };
 }
 
 // The notice the status bar shows at a time: none once its time is over.
@@ -208,7 +213,7 @@ export type ViewState = {
   fixAvailable: boolean;
   // Whether a `bridge specify` child runs; another f waits for it to end.
   fixRunning: boolean;
-  // The fix run's notice in the status bar.
+  // The notice about the fix key or a fix run in the status bar.
   notice: Notice | undefined;
   width: number;
   height: number;
