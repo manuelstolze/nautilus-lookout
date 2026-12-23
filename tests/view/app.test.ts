@@ -63,7 +63,7 @@ async function runInTerminal(
   try {
     const code = await runView({
       // No Bridge unless the test gives one, so the machine's `bridge` is not run.
-      bridge: async () => undefined,
+      bridge: async () => ({}),
       ...options,
       environment: { NO_COLOR: "" },
       fail: (_code, message) => {
@@ -333,7 +333,7 @@ describe("the view's log records", () => {
         {
           stateDirectory: directory,
           log,
-          bridge: async () => BRIDGE,
+          bridge: async () => ({ location: BRIDGE }),
           fix: {
             spawn: () => {
               const child = new FakeChild();
@@ -382,7 +382,7 @@ describe("the view's log records", () => {
         {
           stateDirectory: directory,
           log,
-          bridge: async () => BRIDGE,
+          bridge: async () => ({ location: BRIDGE }),
           check: { spawn: () => checkChild },
           fix: { spawn: () => fixChild },
         },
@@ -416,7 +416,7 @@ describe("the fix key in a terminal", () => {
       const result = await runInTerminal(
         {
           stateDirectory: directory,
-          bridge: async () => BRIDGE,
+          bridge: async () => ({ location: BRIDGE }),
           check: {
             command: "lookout",
             spawn: (_command, args) => {
@@ -465,7 +465,7 @@ describe("the fix key in a terminal", () => {
       const result = await runInTerminal(
         {
           stateDirectory: directory,
-          bridge: async () => BRIDGE,
+          bridge: async () => ({ location: BRIDGE }),
           fix: {
             spawn: () => {
               const child = new FakeChild();
@@ -504,7 +504,7 @@ describe("the fix key in a terminal", () => {
       const result = await runInTerminal(
         {
           stateDirectory: directory,
-          bridge: async () => BRIDGE,
+          bridge: async () => ({ location: BRIDGE }),
           fix: { spawn: () => child },
         },
         async (press, states) => {
@@ -536,7 +536,7 @@ describe("the fix key in a terminal", () => {
       const result = await runInTerminal(
         {
           stateDirectory: directory,
-          bridge: async () => BRIDGE,
+          bridge: async () => ({ location: BRIDGE }),
           check: { spawn: () => checkChild },
           fix: { spawn: () => fixChild },
         },
@@ -563,7 +563,48 @@ describe("the fix key in a terminal", () => {
     });
   });
 
-  test("without a supported bridge, f starts nothing", async () => {
+  const unsupported = [
+    "version 1.0.0 is outside supported range >=0.1.0 <1.0.0",
+    "version could not be read; supported range is >=0.1.0 <1.0.0",
+  ];
+  for (const reason of unsupported) {
+    test(`with an unsupported bridge, the status bar shows until the next key: ${reason}`, async () => {
+      await withState(async (directory) => {
+        writeReadiness(directory, statusReport());
+        let spawned = false;
+        const result = await runInTerminal(
+          {
+            stateDirectory: directory,
+            bridge: async () => ({ reason }),
+            fix: {
+              spawn: () => {
+                spawned = true;
+                return new FakeChild();
+              },
+            },
+          },
+          async (press, states) => {
+            await wait(20);
+            assert.equal(states.at(-1)?.notice?.text, `fix key off: bridge ${reason}`);
+            press("f");
+            await wait(20);
+            assert.equal(states.at(-1)?.notice, undefined, "the next key clears the notice");
+            press("2");
+            press("f");
+            await wait(20);
+            assert.deepEqual([states.at(-1)?.fixAvailable, states.at(-1)?.fixRunning], [false, false]);
+            press("q");
+          },
+        );
+        assert.equal(result.code, 0, result.stderr);
+        assert.equal(spawned, false);
+        assert.match(result.stdout, /fix key off: bridge version/);
+        assert.doesNotMatch(result.stdout, /f fix/);
+      });
+    });
+  }
+
+  test("without a bridge, no notice appears and f starts nothing", async () => {
     await withState(async (directory) => {
       writeReadiness(directory, statusReport());
       let spawned = false;
@@ -579,6 +620,7 @@ describe("the fix key in a terminal", () => {
         },
         async (press, states) => {
           await wait(20);
+          assert.equal(states.at(-1)?.notice, undefined);
           press("2");
           press("f");
           await wait(20);
@@ -588,7 +630,7 @@ describe("the fix key in a terminal", () => {
       );
       assert.equal(result.code, 0, result.stderr);
       assert.equal(spawned, false);
-      assert.doesNotMatch(result.stdout, /f fix/);
+      assert.doesNotMatch(result.stdout, /f fix|fix key off/);
     });
   });
 });

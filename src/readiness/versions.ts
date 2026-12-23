@@ -3,8 +3,7 @@ import type { CommandResult, Environment, ModuleLocation } from "./types.ts";
 
 export const MODULE_VERSION_RANGES = {
   charts: "^0.1",
-  // `bridge specify <repo> --readiness` came with Bridge v0.1.0 after the version restart.
-  bridge: "^0.1 || ^0.2",
+  bridge: ">=0.1.0 <1.0.0",
 } as const;
 
 export type ModuleName = keyof typeof MODULE_VERSION_RANGES;
@@ -44,9 +43,26 @@ export function supportsVersion(versionValue: unknown, range: string): boolean {
   const version = parseVersion(versionValue);
   if (!version) return false;
 
-  const minimums = range.split("||").map((part) => parseCaretRange(part.trim()));
-  if (minimums.length === 0 || minimums.some((minimum) => minimum === undefined)) return false;
-  return minimums.some((minimum) => minimum !== undefined && supportsCaretRange(version, minimum));
+  const parts = range.split("||").map((part) => parseRangePart(part.trim()));
+  if (parts.some((part) => part === undefined)) return false;
+  return parts.some((part) => part?.(version));
+}
+
+// One side of a `||`: a caret range, or `>=` and `<` comparators joined by spaces.
+function parseRangePart(part: string): ((version: Version) => boolean) | undefined {
+  const minimum = parseCaretRange(part);
+  if (minimum) return (version) => supportsCaretRange(version, minimum);
+
+  const comparators = part.split(/ +/).map(parseComparator);
+  if (comparators.some((comparator) => comparator === undefined)) return undefined;
+  return (version) => comparators.every((comparator) => comparator?.(version));
+}
+
+function parseComparator(comparator: string): ((version: Version) => boolean) | undefined {
+  const match = /^(>=|<)(.+)$/.exec(comparator);
+  const bound = parseVersion(match?.[2]);
+  if (!match || !bound) return undefined;
+  return match[1] === ">=" ? (version) => compare(version, bound) >= 0 : (version) => compare(version, bound) < 0;
 }
 
 export async function checkModuleVersion(
@@ -77,19 +93,24 @@ export async function checkModuleVersion(
   };
 }
 
+// A supported `bridge` has a location, an unsupported one a reason, and a missing one neither.
+export type BridgeLookup = { location?: ModuleLocation; reason?: string };
+
 /**
- * The `bridge` command for the view's fix key, when it is found and its
- * `bridge --version --json` is in the supported range; otherwise undefined.
- * The Lookout works without the Bridge, so an unavailable one is no error.
+ * Looks up the `bridge` command for the view's fix key and checks the version
+ * that `bridge --version --json` gives. The Lookout works without the Bridge,
+ * so a missing or unsupported one is no error.
  */
 export async function supportedBridge(
   environment: Environment,
   homeDirectory: string,
   run: (command: string, args: string[]) => CommandResult | Promise<CommandResult>,
-): Promise<ModuleLocation | undefined> {
+): Promise<BridgeLookup> {
   const location = locateBridge(environment, homeDirectory);
+  if (!location.available) return {};
   const check = await checkModuleVersion(location, "bridge", run);
-  return check.supported ? location : undefined;
+  if (check.supported) return { location };
+  return check.reason === undefined ? {} : { reason: check.reason };
 }
 
 export function moduleVersion(output: string, module: ModuleName): string | undefined {
