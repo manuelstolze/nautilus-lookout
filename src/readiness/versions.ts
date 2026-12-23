@@ -3,8 +3,6 @@ import type { CommandResult, Environment, ModuleLocation } from "./types.ts";
 
 export const MODULE_VERSION_RANGES = {
   charts: "^0.1",
-  // `bridge specify <repo> --readiness` came with Bridge v0.1.0 after the version restart. Every 0.x
-  // is accepted: a release that changed the command would show its error when the fix key runs it.
   bridge: ">=0.1.0 <1.0.0",
 } as const;
 
