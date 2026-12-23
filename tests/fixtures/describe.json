@@ -3,7 +3,7 @@
   "version": "<version>",
   "requires": {
     "charts": "^0.1",
-    "bridge": "^0.1 || ^0.2"
+    "bridge": ">=0.1.0 <1.0.0"
   },
   "errors": [
     {

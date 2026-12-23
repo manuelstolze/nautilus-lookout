@@ -63,7 +63,7 @@ test("a missing bridge is unavailable", () =>
     assert.equal(await bridgeFor(environment, directory), undefined);
   }));
 
-test("bridge 0.1.0 and 0.2.2 are available; 0.3.0 and 3.1.0 are not", () =>
+test("bridge 0.1.0 and 0.3.0 are available; 1.0.0 and 3.1.0 are not", () =>
   withFolder(async (directory) => {
     const supported = join(directory, "supported");
     const unsupported = join(directory, "unsupported");
@@ -75,7 +75,7 @@ test("bridge 0.1.0 and 0.2.2 are available; 0.3.0 and 3.1.0 are not", () =>
       overridden: false,
     });
 
-    fakeBridgeOnPath(supported, "0.2.2");
+    fakeBridgeOnPath(supported, "0.3.0");
     assert.deepEqual(await bridgeFor({ PATH: supported }, directory), {
       command: "bridge",
       args: [],
@@ -83,7 +83,7 @@ test("bridge 0.1.0 and 0.2.2 are available; 0.3.0 and 3.1.0 are not", () =>
       overridden: false,
     });
 
-    for (const version of ["0.3.0", "3.1.0"]) {
+    for (const version of ["1.0.0", "3.1.0"]) {
       fakeBridgeOnPath(unsupported, version);
       assert.equal(await bridgeFor({ PATH: unsupported }, directory), undefined);
     }
@@ -93,7 +93,7 @@ test("NAUTILUS_BRIDGE names a checkout that overrides bridge on PATH", () =>
   withFolder(async (directory) => {
     const onPath = join(directory, "path");
     const checkout = join(directory, "checkout");
-    fakeBridgeOnPath(onPath, "0.3.0");
+    fakeBridgeOnPath(onPath, "1.0.0");
     fakeBridgeCheckout(checkout, "0.2.2");
     const bridge = await bridgeFor({ PATH: onPath, NAUTILUS_BRIDGE: checkout }, directory);
     assert.deepEqual(bridge, {

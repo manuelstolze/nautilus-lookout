@@ -3,8 +3,9 @@ import type { CommandResult, Environment, ModuleLocation } from "./types.ts";
 
 export const MODULE_VERSION_RANGES = {
   charts: "^0.1",
-  // `bridge specify <repo> --readiness` came with Bridge v0.1.0 after the version restart.
-  bridge: "^0.1 || ^0.2",
+  // `bridge specify <repo> --readiness` came with Bridge v0.1.0 after the version restart. Every 0.x
+  // is accepted: a release that changed the command would show its error when the fix key runs it.
+  bridge: ">=0.1.0 <1.0.0",
 } as const;
 
 export type ModuleName = keyof typeof MODULE_VERSION_RANGES;
@@ -44,9 +45,26 @@ export function supportsVersion(versionValue: unknown, range: string): boolean {
   const version = parseVersion(versionValue);
   if (!version) return false;
 
-  const minimums = range.split("||").map((part) => parseCaretRange(part.trim()));
-  if (minimums.length === 0 || minimums.some((minimum) => minimum === undefined)) return false;
-  return minimums.some((minimum) => minimum !== undefined && supportsCaretRange(version, minimum));
+  const parts = range.split("||").map((part) => parseRangePart(part.trim()));
+  if (parts.some((part) => part === undefined)) return false;
+  return parts.some((part) => part?.(version));
+}
+
+// One side of a `||`: a caret range, or `>=` and `<` comparators joined by spaces.
+function parseRangePart(part: string): ((version: Version) => boolean) | undefined {
+  const minimum = parseCaretRange(part);
+  if (minimum) return (version) => supportsCaretRange(version, minimum);
+
+  const comparators = part.split(/ +/).map(parseComparator);
+  if (comparators.some((comparator) => comparator === undefined)) return undefined;
+  return (version) => comparators.every((comparator) => comparator?.(version));
+}
+
+function parseComparator(comparator: string): ((version: Version) => boolean) | undefined {
+  const match = /^(>=|<)(.+)$/.exec(comparator);
+  const bound = parseVersion(match?.[2]);
+  if (!match || !bound) return undefined;
+  return match[1] === ">=" ? (version) => compare(version, bound) >= 0 : (version) => compare(version, bound) < 0;
 }
 
 export async function checkModuleVersion(
